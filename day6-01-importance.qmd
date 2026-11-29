@@ -8,8 +8,22 @@ engine: knitr
 
 Day 5 ended with a random forest that predicts diabetes well but cannot be
 read like a tree or a logistic regression. The first question everyone asks of
-such a model is: **which variables does it use?** This exercise answers it in
-two ways, and then tests both with a column we know to be useless.
+such a model is: **which variables does it use?** There are two kinds of
+answer.
+
+- **Model-specific** methods read the importance from inside the model, so
+  each kind of model has its own. A linear or logistic regression has its
+  coefficients; a tree or a forest records how much each variable improved its
+  splits. They are quick, but they only work for that kind of model, and they
+  cannot compare two kinds of model.
+- **Model-agnostic** methods only need the model's predictions, so they work
+  the same way for any model: a forest, a logistic regression or a neural
+  network. Permutation importance is one; the SHAP values of Exercise 9.2 are
+  another.
+
+You do not have to code either one yourself: **vip** in R and
+**scikit-learn** in Python do both. This exercise computes one of each for the
+forest, then tests both with a column we know to be useless.
 
 ::: {.callout-note}
 ## The plots are for looking at
@@ -88,12 +102,20 @@ different random trees, so its numbers differ slightly.
 
 ------------------------------------------------------------------------
 
-### Part 2 — Impurity importance
+### Part 2 — Model-specific: impurity importance
 
 **Impurity importance** adds up, for each variable, how much purer its splits
-made the training rows, over all the trees. The forest works it out while it
-is fitted, so it is free. `vi()` from the **vip** package reads it.
-ranger reports a raw total; divide by the sum to get each variable's share.
+made the training rows, over all the trees. ranger works it out while it grows
+the forest (that is what `importance = "impurity"` asked for), so it costs
+nothing extra. It exists only because the model is made of trees: it is
+model-specific. `vip()` draws it:
+
+```{r}
+rf_fit |> vip()
+```
+
+`vi()` gives the same numbers as a table. ranger reports a raw total; divide
+by the sum to get each variable's share.
 
 ```{r}
 vi(rf_fit) |>
@@ -105,29 +127,49 @@ and pregnancies 0.119. Glucose comes first by a long way.
 
 ------------------------------------------------------------------------
 
-### Part 3 — Permutation importance
+### Part 3 — Model-agnostic: permutation importance
 
-**Permutation importance** asks a different question: *how much worse is the
-model on the test rows if one variable is scrambled?* Shuffle one column so
-its values land on the wrong people, predict again, and see how much the AUC
-drops. The model is not refitted.
+**Permutation importance** asks a different question: *how much worse does
+the model predict new people if one variable is scrambled?* Shuffle one column
+so its values land on the wrong people, predict again, and measure how much
+the AUC drops. The model is not refitted and its insides are never used, only
+its predictions, so the same code works for any model.
+
+`vi()` does it with `method = "permute"`. One shuffle is one random draw, so
+`nsim = 20` shuffles each variable 20 times and averages the drops. vip also
+needs to be told how to get the predicted probability of diabetes from the
+model. This small helper does that; it is written for you, just run it.
+
+```{r}
+# Returns the predicted probability of diabetes. vip calls it after every shuffle.
+prob_diabetes <- function(object, newdata) {
+  predict(object, new_data = newdata, type = "prob")$.pred_pos
+}
+```
+
+Which rows should be shuffled: the training rows or the test rows? Fill in
+the blank.
 
 ```{r}
 #| eval: false
 # Replace every ______ below, then run this cell.
 set.seed(1)
-test_shuffled <- test |>
-  mutate(glucose = sample(______))               # glucose now belongs to someone else
-
-test_shuffled |>
-  bind_cols(predict(rf_fit, new_data = ______, type = "prob")) |>
-  roc_auc(truth = diabetes, .pred_pos, event_level = "second")
+perm <- vi(rf_fit,
+           method = "permute",           # permutation importance
+           train = ______,               # the rows to shuffle and predict (vip calls them "train")
+           target = "diabetes",
+           metric = "roc_auc",
+           event_level = "second",       # "pos" is the second level
+           nsim = 20,                    # shuffles per variable
+           pred_wrapper = prob_diabetes)
+perm
 ```
 
 ::: {.callout-tip collapse="true"}
 ## Stuck?
-`sample(glucose)` returns the same glucose values in a random order. Then
-predict on the shuffled test rows, `test_shuffled`.
+Permutation importance asks how well the model predicts people it has not
+seen. Which data frame holds them? The argument is called `train`, but it
+simply means "the rows to use".
 :::
 
 ::: {.content-visible when-meta="show-solutions"}
@@ -135,21 +177,23 @@ predict on the shuffled test rows, `test_shuffled`.
 ## Worked answer
 ```{r}
 set.seed(1)
-test_shuffled <- test |>
-  mutate(glucose = sample(glucose))
-
-test_shuffled |>
-  bind_cols(predict(rf_fit, new_data = test_shuffled, type = "prob")) |>
-  roc_auc(truth = diabetes, .pred_pos, event_level = "second")
+perm <- vi(rf_fit,
+           method = "permute",
+           train = test,
+           target = "diabetes",
+           metric = "roc_auc",
+           event_level = "second",
+           nsim = 20,
+           pred_wrapper = prob_diabetes)
+perm
 ```
 
-With glucose shuffled the AUC falls from 0.753 to 0.578, a drop of 0.175.
-Run it with another seed and the drop changes a little.
+Shuffling glucose lowers the test AUC by 0.143 on average (standard
+deviation 0.041). BMI lowers it by 0.030 and the pedigree function by 0.016.
+Pregnancies (0.006) and age (0.004) are smaller than their own standard
+deviations.
 :::
 :::
-
-One shuffle is one random draw, so in Part 4 we repeat it 20 times for each
-variable and take the average drop.
 
 ------------------------------------------------------------------------
 
@@ -210,59 +254,38 @@ a respectable predictor.
 :::
 :::
 
-Now the permutation importance of the same forest on the test rows. The loop
-does what you did in Part 3, 20 times for each of the six variables. Read it
-line by line; it takes a few seconds.
+Now the permutation importance of the same forest, with the same call as
+Part 3 on the new test rows.
 
 ```{r}
-auc_before <- test_noise |>
-  bind_cols(predict(rf_noise, new_data = test_noise, type = "prob")) |>
-  roc_auc(truth = diabetes, .pred_pos, event_level = "second") |>
-  pull(.estimate)
-
 set.seed(1)
-perm_results <- data.frame()                          # one row per shuffle
-
-for (variable in c("pregnant", "glucose", "mass", "pedigree", "age", "noise")) {
-  for (repeat_number in 1:20) {
-    test_shuffled <- test_noise
-    test_shuffled[[variable]] <- sample(test_shuffled[[variable]])
-
-    auc_after <- test_shuffled |>
-      bind_cols(predict(rf_noise, new_data = test_shuffled, type = "prob")) |>
-      roc_auc(truth = diabetes, .pred_pos, event_level = "second") |>
-      pull(.estimate)
-
-    perm_results <- bind_rows(perm_results,
-                              data.frame(variable = variable,
-                                         auc_drop = auc_before - auc_after))
-  }
-}
-
-perm_importance <- perm_results |>
-  group_by(variable) |>
-  summarise(importance = mean(auc_drop), sd = sd(auc_drop)) |>
-  arrange(desc(importance))
-
-perm_importance
+perm_noise <- vi(rf_noise,
+                 method = "permute",
+                 train = test_noise,
+                 target = "diabetes",
+                 metric = "roc_auc",
+                 event_level = "second",
+                 nsim = 20,
+                 pred_wrapper = prob_diabetes)
+perm_noise
 ```
 
 ```{r}
 #| code-fold: true
 #| code-summary: "Code for this plot (optional)"
-perm_importance |>
-  ggplot(aes(x = importance, y = reorder(variable, importance))) +
+perm_noise |>
+  ggplot(aes(x = Importance, y = reorder(Variable, Importance))) +
   geom_col(fill = "coral") +
-  geom_errorbar(aes(xmin = importance - sd, xmax = importance + sd),
+  geom_errorbar(aes(xmin = Importance - StDev, xmax = Importance + StDev),
                 width = 0.3, orientation = "y") +
   geom_vline(xintercept = 0) +
   labs(x = "Mean drop in test AUC when the variable is shuffled (± 1 SD)",
        y = NULL, title = "Random forest: permutation importance")
 ```
 
-`noise` comes out at 0.0004, with a standard deviation of 0.009: zero, as it
-should. Only glucose (0.129) and BMI (0.028) clearly beat it. The pedigree
-function (0.011) is within about one standard deviation of it, and age and
+`noise` comes out at 0.001, with a standard deviation of 0.005: zero, as it
+should. Only glucose (0.131) and BMI (0.030) clearly beat it. The pedigree
+function (0.010) is within about one standard deviation of it, and age and
 pregnancies come out slightly *below* it: the forest predicts new people no
 better with them than without.
 
@@ -273,8 +296,9 @@ does not clearly beat `noise` should not be called important.
 
 ::: {.callout-tip}
 ## Key points
-- Impurity importance is free and quick, but it is computed on the training rows and is biased: it gave pure noise 13% of the total.
-- Permutation importance is the drop in test AUC when one column is shuffled. Repeat the shuffle and report the mean and spread.
+- Model-specific importance is read from inside the model, so each kind of model has its own: coefficients for a regression, impurity for trees and forests.
+- Impurity importance is free, but it is computed on the training rows and is biased: it gave pure noise 13% of the total.
+- Model-agnostic importance needs only the predictions, so it works for any model. Permutation importance is the drop in test AUC when one column is shuffled, repeated and averaged; `vi(method = "permute")` does it for you.
 - A noise column is a control: its true importance is zero, and permutation importance puts it there.
 :::
 
@@ -293,10 +317,9 @@ does not clearly beat `noise` should not be called important.
 ```{python}
 # Packages for this exercise. If one is missing, install it once from a terminal
 # (in a Jupyter notebook, type %pip instead of pip):
-# pip install pandas numpy matplotlib scikit-learn
+# pip install pandas matplotlib scikit-learn
 
 import pandas as pd
-import numpy as np
 import matplotlib.pyplot as plt
 
 from sklearn.ensemble import RandomForestClassifier
@@ -342,11 +365,12 @@ different random trees, so its numbers differ slightly.
 
 ------------------------------------------------------------------------
 
-### Part 2 — Impurity importance
+### Part 2 — Model-specific: impurity importance
 
 **Impurity importance** adds up, for each variable, how much purer its splits
 made the training rows, over all the trees. The forest works it out while it
-is fitted, so it is free. scikit-learn stores it in
+is fitted, so it costs nothing extra. It exists only because the model is made
+of trees: it is model-specific. scikit-learn stores it in
 `feature_importances_`, one number per predictor, already scaled to add up
 to 1.
 
@@ -360,49 +384,62 @@ and pregnancies 0.109. Glucose comes first by a long way.
 
 ------------------------------------------------------------------------
 
-### Part 3 — Permutation importance
+### Part 3 — Model-agnostic: permutation importance
 
-**Permutation importance** asks a different question: *how much worse is the
-model on the test rows if one variable is scrambled?* Shuffle one column so
-its values land on the wrong people, predict again, and see how much the AUC
-drops. The model is not refitted.
+**Permutation importance** asks a different question: *how much worse does
+the model predict new people if one variable is scrambled?* Shuffle one column
+so its values land on the wrong people, predict again, and measure how much
+the AUC drops. The model is not refitted and its insides are never used, only
+its predictions, so the same code works for any model or `Pipeline`.
+
+`permutation_importance()` from scikit-learn does it. One shuffle is one
+random draw, so `n_repeats=20` shuffles each variable 20 times and averages
+the drops. Which rows should be shuffled: the training rows or the test rows?
+Fill in the blanks.
 
 ```{python}
 #| eval: false
 # Replace every ______ below, then run this cell.
-rng = np.random.default_rng(1)
-test_shuffled = test.copy()
-test_shuffled["glucose"] = rng.permutation(test_shuffled[______].values)   # glucose now belongs to someone else
+perm = permutation_importance(rf,
+                              ______[predictors],        # the rows to shuffle and predict
+                              ______["diabetes"],
+                              scoring="roc_auc",
+                              n_repeats=20,              # shuffles per variable
+                              random_state=1)
 
-shuffled_prob = rf.predict_proba(______[predictors])[:, 1]
-round(roc_auc_score(test_shuffled["diabetes"], shuffled_prob), 3)
+pd.DataFrame({"variable": predictors,
+              "importance": perm.importances_mean,
+              "sd": perm.importances_std}).sort_values("importance", ascending=False).round(3)
 ```
 
 ::: {.callout-tip collapse="true"}
 ## Stuck?
-`rng.permutation()` returns the same glucose values in a random order. Then
-predict on the shuffled test rows, `test_shuffled`.
+Permutation importance asks how well the model predicts people it has not
+seen. Which data frame holds them?
 :::
 
 ::: {.content-visible when-meta="show-solutions"}
 ::: {.callout-note appearance="simple"}
 ## Worked answer
 ```{python}
-rng = np.random.default_rng(1)
-test_shuffled = test.copy()
-test_shuffled["glucose"] = rng.permutation(test_shuffled["glucose"].values)
+perm = permutation_importance(rf,
+                              test[predictors],
+                              test["diabetes"],
+                              scoring="roc_auc",
+                              n_repeats=20,
+                              random_state=1)
 
-shuffled_prob = rf.predict_proba(test_shuffled[predictors])[:, 1]
-round(roc_auc_score(test_shuffled["diabetes"], shuffled_prob), 3)
+pd.DataFrame({"variable": predictors,
+              "importance": perm.importances_mean,
+              "sd": perm.importances_std}).sort_values("importance", ascending=False).round(3)
 ```
 
-With glucose shuffled the AUC falls from 0.794 to 0.622, a drop of 0.172.
-Run it with another seed and the drop changes a little.
+Shuffling glucose lowers the test AUC by 0.150 on average (standard
+deviation 0.045). Age lowers it by 0.037. BMI (0.020), pregnancies (0.015)
+and the pedigree function (0.005) are smaller than their own standard
+deviations.
 :::
 :::
-
-One shuffle is one random draw, so in Part 4 we repeat it 20 times for each
-variable and take the average drop.
 
 ------------------------------------------------------------------------
 
@@ -458,9 +495,8 @@ numbers are a respectable predictor.
 :::
 :::
 
-Now the permutation importance of the same forest on the test rows.
-`permutation_importance()` does what you did in Part 3, 20 times for each of
-the six variables, with `scoring="roc_auc"`.
+Now the permutation importance of the same forest, with the same call as
+Part 3 on the new test rows.
 
 ```{python}
 perm = permutation_importance(rf_noise, test_noise[predictors_noise],
@@ -501,8 +537,9 @@ does not clearly beat `noise` should not be called important.
 
 ::: {.callout-tip}
 ## Key points
-- Impurity importance is free and quick, but it is computed on the training rows and is biased: it gave pure noise 15% of the total.
-- Permutation importance is the drop in test AUC when one column is shuffled. Repeat the shuffle and report the mean and spread.
+- Model-specific importance is read from inside the model, so each kind of model has its own: coefficients for a regression, impurity for trees and forests.
+- Impurity importance is free, but it is computed on the training rows and is biased: it gave pure noise 15% of the total.
+- Model-agnostic importance needs only the predictions, so it works for any model. Permutation importance is the drop in test AUC when one column is shuffled, repeated and averaged; `permutation_importance()` does it for you.
 - A noise column is a control: its true importance is zero, and permutation importance puts it there.
 :::
 
@@ -510,10 +547,12 @@ does not clearly beat `noise` should not be called important.
 
 ::: {.content-visible when-profile="instructor"}
 ::: {.instructor}
-**Teaching choice.** Part 3 is the core: let students shuffle glucose by
-hand before showing the loop or `permutation_importance()`. In Part 4 ask the
-room, before running the cells, where they expect `noise` to land in each
-ranking.
+**Teaching choice.** The model-specific / model-agnostic distinction (intro,
+Parts 2 and 3) is the frame for the whole day: SHAP in 9.2 and DALEX in 9.3
+are model-agnostic too, and Python's `TreeExplainer` is a fast model-specific
+shortcut for SHAP. In Part 3 ask the room before they fill in the blank:
+training rows or test rows? In Part 4 ask where they expect `noise` to land in
+each ranking before running the cells.
 
 **Expected values.** Data: 750 rows, split 80/20 with seed 42. R: training
 600 (218 pos), test 150 (55 pos). Python: training 600 (216 pos), test 150
@@ -521,26 +560,31 @@ ranking.
 `diabetes_clean.csv` in each language (checked). Forest test AUC: R 0.753,
 Python 0.794. Impurity shares, R: glucose 0.373, mass 0.182, age 0.164,
 pedigree 0.162, pregnant 0.119 (raw 80.2, 39.2, 35.2, 34.7, 25.5). Python:
-glucose 0.318, mass 0.205, pedigree 0.198, age 0.169, pregnant 0.109. One
-shuffle of glucose (seed 1): R AUC 0.578, drop 0.175; Python 0.622, drop
-0.172. Noise forest test AUC: R 0.760, Python 0.789. Impurity shares with
-noise, R: glucose 0.337, mass 0.156, age 0.141, **noise 0.130**, pedigree
-0.127, pregnant 0.109. Python: glucose 0.283, mass 0.165, **noise 0.154**,
-pedigree 0.154, age 0.140, pregnant 0.104. Permutation importance (20
-repeats, mean (SD)), R: glucose 0.129 (0.039), mass 0.028 (0.008), pedigree
-0.011 (0.009), **noise 0.0004 (0.009)**, age −0.002 (0.013), pregnant −0.006
-(0.015). Python: glucose 0.150 (0.041), mass 0.031 (0.019), age 0.029
-(0.016), pregnant 0.012 (0.021), pedigree 0.006 (0.008), **noise −0.005
-(0.008)**. The two forests disagree on age; only glucose and BMI are clearly
-above noise in both.
+glucose 0.318, mass 0.205, pedigree 0.198, age 0.169, pregnant 0.109.
+Permutation importance, 20 shuffles, mean (SD). R (`vi(method = "permute")`,
+seed 1): glucose 0.143 (0.041), mass 0.030 (0.014), pedigree 0.016 (0.006),
+pregnant 0.006 (0.020), age 0.004 (0.018). Python (`permutation_importance`,
+random_state 1): glucose 0.150 (0.045), age 0.037 (0.016), mass 0.020
+(0.022), pregnant 0.015 (0.023), pedigree 0.005 (0.009). Noise forest test
+AUC: R 0.760, Python 0.789. Impurity shares with noise, R: glucose 0.337,
+mass 0.156, age 0.141, **noise 0.130**, pedigree 0.127, pregnant 0.109.
+Python: glucose 0.283, mass 0.165, **noise 0.154**, pedigree 0.154, age 0.140,
+pregnant 0.104. Permutation with noise, R: glucose 0.131 (0.036), mass 0.030
+(0.013), pedigree 0.010 (0.009), **noise 0.001 (0.005)**, age −0.003 (0.012),
+pregnant −0.003 (0.014). Python: glucose 0.150 (0.041), mass 0.031 (0.019),
+age 0.029 (0.016), pregnant 0.012 (0.021), pedigree 0.006 (0.008), **noise
+−0.005 (0.008)**. The two forests disagree on age; only glucose and BMI are
+clearly above noise in both.
 
-**Common failures.** (1) Omitting `event_level = "second"` in R: every AUC
-becomes 1 − AUC and the drops change sign. (2) Shuffling the training rows
-instead of the test rows, which flatters every variable the forest overfitted.
-(3) Reading one shuffle as the importance. (4) In R, forgetting `set.seed(1)`
-before the fit, so the numbers move on every run. (5) Comparing raw ranger
-importances (80.2, 39.2, ...) with scikit-learn's shares.
+**Common failures.** (1) Passing the training rows to `train =` /
+`permutation_importance()`, which flatters every variable the forest
+overfitted. (2) Omitting `event_level = "second"` in R: every AUC becomes
+1 − AUC and the drops change sign. (3) Forgetting `set.seed(1)` before the
+fit or the permutation, so the numbers move on every run. (4) Comparing raw
+ranger importances (80.2, 39.2, ...) with scikit-learn's shares. (5) vip's
+`pred_wrapper` must take arguments named `object` and `newdata`; students do
+not need to change it.
 
-**Timing.** Part 1 ten minutes, Part 2 ten, Part 3 fifteen, Part 4 twenty-five.
+**Timing.** Intro and Part 1 fifteen minutes, Part 2 ten, Part 3 fifteen, Part 4 twenty.
 :::
 :::
