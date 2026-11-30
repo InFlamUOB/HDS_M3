@@ -139,19 +139,20 @@ pushes it **down**. Added together, they give the prediction exactly:
 
 **baseline + the SHAP values of all variables = the prediction.**
 
-**kernelshap** computes SHAP values for any model: it is model-agnostic, like
-permutation importance in Exercise 9.1. A variable we "do not know"
-is filled in from a **background** sample of 100 training patients. We explain
-the 150 test patients, and **shapviz** keeps the values for the probability of
-`pos`. This takes about 15 seconds.
+**kernelshap** computes SHAP values for any model, including tidymodels fits
+and workflows: it is model-agnostic, like permutation importance in Exercise
+9.1. To see what a variable adds, it needs the model's prediction *without*
+that variable. A model cannot leave a variable out, so kernelshap fills it in
+with the values of other patients, the **background** (here, the training
+patients), and averages. We explain the 150 test patients, and **shapviz**
+keeps the values for the probability of `pos`. This takes about a minute. The
+[shapviz tidymodels vignette](https://cran.r-project.org/web/packages/shapviz/vignettes/tidymodels.html)
+shows more examples.
 
 ```{r}
-set.seed(1)
-background <- train |>
-  slice_sample(n = 100) |>
-  select(-diabetes)
-
-shap_rf <- kernelshap(rf_fit, X = test |> select(-diabetes), bg_X = background,
+shap_rf <- kernelshap(rf_fit,
+                      X = test |> select(-diabetes),        # the patients to explain
+                      bg_X = train |> select(-diabetes),    # the background
                       type = "prob", verbose = FALSE)
 
 sv_pos <- shapviz(shap_rf)$.pred_pos       # SHAP values for the probability of pos
@@ -189,7 +190,7 @@ get_baseline(sv_pos) + sum(patient_shap)
 test_preds$.pred_pos[1]
 ```
 
-Both lines give 0.706. Glucose contributes by far the most (+0.353).
+Both lines give 0.706. Glucose contributes by far the most (+0.364).
 :::
 :::
 
@@ -213,7 +214,7 @@ sv_waterfall(sv_pos, row_id = 1)
 ```
 
 Read in words: the average patient has a predicted risk of 0.364. Her very high
-glucose adds 0.353. Her other values change it by 0.035 or less. Her predicted
+glucose adds 0.364. Her other values change it by 0.033 or less. Her predicted
 risk is 0.706, so at a threshold of 0.5 she is a false positive. The
 explanation tells us what the model did, not whether it was right.
 
@@ -248,7 +249,7 @@ sv_waterfall(sv_pos, row_id = highest)
 
 She is 27, with no pregnancies, a glucose of 181 and a BMI of 49.6, and a
 predicted risk of 0.922. She does have diabetes. Every variable pushes her risk
-up: glucose by 0.358, BMI by 0.105, and the other three by 0.042 or less.
+up: glucose by 0.372, BMI by 0.093, and the other three by 0.041 or less.
 :::
 :::
 
@@ -267,8 +268,8 @@ get_shap_values(sv_pos) |>
   sort(decreasing = TRUE)
 ```
 
-Glucose moves a prediction by 0.162 on average. The other four variables move
-it by between 0.027 and 0.066. Each SHAP value is local, but together they
+Glucose moves a prediction by 0.152 on average. The other four variables move
+it by between 0.027 and 0.059. Each SHAP value is local, but together they
 give a global ranking. It need not match the permutation importance of
 Exercise 9.1: SHAP measures how much the predictions move with a variable,
 not whether that variable helps to predict new patients.
@@ -287,8 +288,8 @@ sv_importance(sv_pos, kind = "beeswarm")
 **Question!** In the glucose row, where are the patients with high glucose,
 and where are those with low glucose?
 
-High glucose sits on the right: it pushes the risk up, by as much as 0.424.
-Low glucose sits on the left and pushes it down, by as much as 0.362. The mean
+High glucose sits on the right: it pushes the risk up, by as much as 0.444.
+Low glucose sits on the left and pushes it down, by as much as 0.356. The mean
 absolute SHAP gives only the size of each effect. The beeswarm also gives its
 direction, patient by patient.
 
@@ -587,14 +588,15 @@ their own numbers. The closing text replaces the former DALEX and subgroup
 exercises: sensitivity analysis in words, DALEX as a pointer.
 
 **Expected values.** R (`set.seed(42)` split, forest `set.seed(1)`,
-background `set.seed(1)`, 100 rows): 600 training and 150 test people; test
+background = all 600 training patients): 600 training and 150 test people; test
 AUC 0.753; baseline 0.364. First test patient (pregnant 0, glucose 194, mass
-28.5, pedigree 0.24, age 28, neg): predicted 0.706; SHAP glucose +0.353, age
-+0.035, pedigree −0.032, pregnant −0.012, mass −0.001. Mean |SHAP|: glucose
-0.162, mass 0.066, age 0.055, pregnant 0.047, pedigree 0.027. Glucose SHAP
-from −0.362 to +0.424. Highest-risk patient (pregnant 0, glucose 181, mass
-49.6, pedigree 0.687, age 27, pos): predicted 0.922; glucose +0.358, mass
-+0.105, pedigree +0.042, pregnant +0.036, age +0.017.
+28.5, pedigree 0.24, age 28, neg): predicted 0.706; SHAP glucose +0.364, pedigree
+−0.033, age +0.032, pregnant −0.011, mass −0.010. Mean |SHAP|: glucose
+0.152, mass 0.059, age 0.057, pregnant 0.050, pedigree 0.027. Glucose SHAP
+from −0.356 to +0.444. With a random 100-patient background the baseline moved
+between 0.317 and 0.364 across seeds, hence the full training set. Highest-risk patient (pregnant 0, glucose 181, mass
+49.6, pedigree 0.687, age 27, pos): predicted 0.922; glucose +0.372, mass
++0.093, pedigree +0.041, pregnant +0.040, age +0.012.
 Python (`random_state=42` split, forest `random_state=1`): test AUC 0.794;
 baseline 0.359 (TreeExplainer, close to the training prevalence 0.360). First
 test patient (pregnant 6, glucose 115, mass 28.8, pedigree 0.368, age 35,
@@ -615,7 +617,7 @@ filled in (background sample versus tree paths) all differ. (3) In R, leaving
 out `type = "prob"` in `kernelshap()`: it then stops with an error. (4) Python:
 leaving out `.astype(float)` before `PartialDependenceDisplay`.
 
-**Timing.** kernelshap takes about 15 seconds; TreeExplainer under one second.
+**Timing.** kernelshap takes about a minute (longer on slow laptops); TreeExplainer under one second.
 Part 1 ten minutes, Part 2 twenty, Part 3 ten.
 :::
 :::

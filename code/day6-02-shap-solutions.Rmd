@@ -123,19 +123,20 @@ pushes it **down**. Added together, they give the prediction exactly:
 
 **baseline + the SHAP values of all variables = the prediction.**
 
-**kernelshap** computes SHAP values for any model: it is model-agnostic, like
-permutation importance in Exercise 9.1. A variable we "do not know"
-is filled in from a **background** sample of 100 training patients. We explain
-the 150 test patients, and **shapviz** keeps the values for the probability of
-`pos`. This takes about 15 seconds.
+**kernelshap** computes SHAP values for any model, including tidymodels fits
+and workflows: it is model-agnostic, like permutation importance in Exercise
+9.1. To see what a variable adds, it needs the model's prediction *without*
+that variable. A model cannot leave a variable out, so kernelshap fills it in
+with the values of other patients, the **background** (here, the training
+patients), and averages. We explain the 150 test patients, and **shapviz**
+keeps the values for the probability of `pos`. This takes about a minute. The
+[shapviz tidymodels vignette](https://cran.r-project.org/web/packages/shapviz/vignettes/tidymodels.html)
+shows more examples.
 
 ```{r}
-set.seed(1)
-background <- train |>
-  slice_sample(n = 100) |>
-  select(-diabetes)
-
-shap_rf <- kernelshap(rf_fit, X = test |> select(-diabetes), bg_X = background,
+shap_rf <- kernelshap(rf_fit,
+                      X = test |> select(-diabetes),        # the patients to explain
+                      bg_X = train |> select(-diabetes),    # the background
                       type = "prob", verbose = FALSE)
 
 sv_pos <- shapviz(shap_rf)$.pred_pos       # SHAP values for the probability of pos
@@ -161,7 +162,7 @@ get_baseline(sv_pos) + sum(patient_shap)
 test_preds$.pred_pos[1]
 ```
 
-> Both lines give 0.706. Glucose contributes by far the most (+0.353).
+> Both lines give 0.706. Glucose contributes by far the most (+0.364).
 
 Now the waterfall plot for the same patient:
 
@@ -181,7 +182,7 @@ sv_waterfall(sv_pos, row_id = 1)
 ```
 
 Read in words: the average patient has a predicted risk of 0.364. Her very high
-glucose adds 0.353. Her other values change it by 0.035 or less. Her predicted
+glucose adds 0.364. Her other values change it by 0.033 or less. Her predicted
 risk is 0.706, so at a threshold of 0.5 she is a false positive. The
 explanation tells us what the model did, not whether it was right.
 
@@ -205,7 +206,7 @@ sv_waterfall(sv_pos, row_id = highest)
 
 > She is 27, with no pregnancies, a glucose of 181 and a BMI of 49.6, and a
 > predicted risk of 0.922. She does have diabetes. Every variable pushes her risk
-> up: glucose by 0.358, BMI by 0.105, and the other three by 0.042 or less.
+> up: glucose by 0.372, BMI by 0.093, and the other three by 0.041 or less.
 
 ------------------------------------------------------------------------
 
@@ -222,8 +223,8 @@ get_shap_values(sv_pos) |>
   sort(decreasing = TRUE)
 ```
 
-Glucose moves a prediction by 0.162 on average. The other four variables move
-it by between 0.027 and 0.066. Each SHAP value is local, but together they
+Glucose moves a prediction by 0.152 on average. The other four variables move
+it by between 0.027 and 0.059. Each SHAP value is local, but together they
 give a global ranking. It need not match the permutation importance of
 Exercise 9.1: SHAP measures how much the predictions move with a variable,
 not whether that variable helps to predict new patients.
@@ -240,8 +241,8 @@ sv_importance(sv_pos, kind = "beeswarm")
 **Question!** In the glucose row, where are the patients with high glucose,
 and where are those with low glucose?
 
-High glucose sits on the right: it pushes the risk up, by as much as 0.424.
-Low glucose sits on the left and pushes it down, by as much as 0.362. The mean
+High glucose sits on the right: it pushes the risk up, by as much as 0.444.
+Low glucose sits on the left and pushes it down, by as much as 0.356. The mean
 absolute SHAP gives only the size of each effect. The beeswarm also gives its
 direction, patient by patient.
 
