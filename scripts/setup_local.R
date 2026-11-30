@@ -32,7 +32,9 @@ if (length(missing) == 0) {
   message("R packages: all present (", paste(r_pkgs, collapse = ", "), ")")
 } else {
   message("R packages, installing: ", paste(missing, collapse = ", "))
-  install.packages(missing, repos = "https://cloud.r-project.org")
+  # vip installs from its author's r-universe; everything else comes from CRAN
+  install.packages(missing, repos = c("https://bgreenwell.r-universe.dev",
+                                      "https://cloud.r-project.org"))
   still <- missing[!vapply(missing, requireNamespace, logical(1), quietly = TRUE)]
   if (length(still)) {
     stop("Failed to install: ", paste(still, collapse = ", "),
