@@ -305,25 +305,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="part-2-one-patient-shap-values-and-the-waterfall">Part 2 — One patient: SHAP values and the waterfall</h3>
 <p>Start from the <strong>baseline</strong>: the average prediction. A patient’s SHAP values share out the gap between the baseline and that patient’s prediction, one piece per variable. A positive value pushes the risk <strong>up</strong>; a negative value pushes it <strong>down</strong>. Added together, they give the prediction exactly:</p>
 <p><strong>baseline + the SHAP values of all variables = the prediction.</strong></p>
-<p><strong>kernelshap</strong> computes SHAP values for any model: it is model-agnostic, like permutation importance in Exercise 9.1. A variable we “do not know” is filled in from a <strong>background</strong> sample of 100 training patients. We explain the 150 test patients, and <strong>shapviz</strong> keeps the values for the probability of <code>pos</code>. This takes about 15 seconds.</p>
+<p><strong>kernelshap</strong> computes SHAP values for any model, including tidymodels fits and workflows: it is model-agnostic, like permutation importance in Exercise 9.1. To see what a variable adds, it needs the model’s prediction <em>without</em> that variable. A model cannot leave a variable out, so kernelshap fills it in with the values of other patients, the <strong>background</strong> (here, the training patients), and averages. We explain the 150 test patients, and <strong>shapviz</strong> keeps the values for the probability of <code>pos</code>. This takes about a minute. The <a href="https://cran.r-project.org/web/packages/shapviz/vignettes/tidymodels.html">shapviz tidymodels vignette</a> shows more examples.</p>
 <div class="cell" data-layout-align="center">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">1</span>)</span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>background <span class="ot">&lt;-</span> train <span class="sc">|&gt;</span></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">slice_sample</span>(<span class="at">n =</span> <span class="dv">100</span>) <span class="sc">|&gt;</span></span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>diabetes)</span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>shap_rf <span class="ot">&lt;-</span> <span class="fu">kernelshap</span>(rf_fit,</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>                      <span class="at">X =</span> test <span class="sc">|&gt;</span> <span class="fu">select</span>(<span class="sc">-</span>diabetes),        <span class="co"># the patients to explain</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>                      <span class="at">bg_X =</span> train <span class="sc">|&gt;</span> <span class="fu">select</span>(<span class="sc">-</span>diabetes),    <span class="co"># the background</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>                      <span class="at">type =</span> <span class="st">"prob"</span>, <span class="at">verbose =</span> <span class="cn">FALSE</span>)</span>
 <span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>shap_rf <span class="ot">&lt;-</span> <span class="fu">kernelshap</span>(rf_fit, <span class="at">X =</span> test <span class="sc">|&gt;</span> <span class="fu">select</span>(<span class="sc">-</span>diabetes), <span class="at">bg_X =</span> background,</span>
-<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>                      <span class="at">type =</span> <span class="st">"prob"</span>, <span class="at">verbose =</span> <span class="cn">FALSE</span>)</span>
-<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a>sv_pos <span class="ot">&lt;-</span> <span class="fu">shapviz</span>(shap_rf)<span class="sc">$</span>.pred_pos       <span class="co"># SHAP values for the probability of pos</span></span>
-<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a><span class="fu">dim</span>(<span class="fu">get_shap_values</span>(sv_pos))               <span class="co"># one row per patient, one column per predictor</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>sv_pos <span class="ot">&lt;-</span> <span class="fu">shapviz</span>(shap_rf)<span class="sc">$</span>.pred_pos       <span class="co"># SHAP values for the probability of pos</span></span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a><span class="fu">dim</span>(<span class="fu">get_shap_values</span>(sv_pos))               <span class="co"># one row per patient, one column per predictor</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>#&gt; [1] 150   5</code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="fu">get_baseline</span>(sv_pos)                       <span class="co"># the average prediction</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
-<pre><code>#&gt; [1] 0.364168</code></pre>
+<pre><code>#&gt; [1] 0.3636857</code></pre>
 </div>
 </div>
 <p>The baseline is 0.364. Now check that it adds up for the first test patient.</p>
@@ -377,7 +374,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 </div>
-<p>Read in words: the average patient has a predicted risk of 0.364. Her very high glucose adds 0.353. Her other values change it by 0.035 or less. Her predicted risk is 0.706, so at a threshold of 0.5 she is a false positive. The explanation tells us what the model did, not whether it was right.</p>
+<p>Read in words: the average patient has a predicted risk of 0.364. Her very high glucose adds 0.364. Her other values change it by 0.033 or less. Her predicted risk is 0.706, so at a threshold of 0.5 she is a false positive. The explanation tells us what the model did, not whether it was right.</p>
 <p><strong>Your turn.</strong> Draw the waterfall for the test patient the model thinks is at <strong>highest</strong> risk.</p>
 <div class="cell" data-layout-align="center">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Replace every ______ below, then run this cell.</span></span>
@@ -414,10 +411,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">sort</span>(<span class="at">decreasing =</span> <span class="cn">TRUE</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>#&gt;    glucose       mass        age   pregnant   pedigree 
-#&gt; 0.16201681 0.06579994 0.05498385 0.04724774 0.02651746</code></pre>
+#&gt; 0.15242694 0.05937604 0.05659112 0.05003084 0.02680444</code></pre>
 </div>
 </div>
-<p>Glucose moves a prediction by 0.162 on average. The other four variables move it by between 0.027 and 0.066. Each SHAP value is local, but together they give a global ranking. It need not match the permutation importance of Exercise 9.1: SHAP measures how much the predictions move with a variable, not whether that variable helps to predict new patients.</p>
+<p>Glucose moves a prediction by 0.152 on average. The other four variables move it by between 0.027 and 0.059. Each SHAP value is local, but together they give a global ranking. It need not match the permutation importance of Exercise 9.1: SHAP measures how much the predictions move with a variable, not whether that variable helps to predict new patients.</p>
 <p>The <strong>beeswarm</strong> shows every patient. Each dot is one patient’s SHAP value for one variable. The colour is the patient’s value of that variable, from low to high.</p>
 <div class="cell" data-layout-align="center">
 <details class="code-fold">
@@ -433,7 +430,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 <p><strong>Question!</strong> In the glucose row, where are the patients with high glucose, and where are those with low glucose?</p>
-<p>High glucose sits on the right: it pushes the risk up, by as much as 0.424. Low glucose sits on the left and pushes it down, by as much as 0.362. The mean absolute SHAP gives only the size of each effect. The beeswarm also gives its direction, patient by patient.</p>
+<p>High glucose sits on the right: it pushes the risk up, by as much as 0.444. Low glucose sits on the left and pushes it down, by as much as 0.356. The mean absolute SHAP gives only the size of each effect. The beeswarm also gives its direction, patient by patient.</p>
 <div class="callout callout-style-default callout-tip callout-titled">
 <div class="callout-header d-flex align-content-center">
 <div class="callout-icon-container">
@@ -512,7 +509,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">6</span>, <span class="fl">3.5</span>))</span>
 <span id="cb25-4"><a href="#cb25-4" aria-hidden="true" tabindex="-1"></a>PartialDependenceDisplay.from_estimator(rf, X_test, [<span class="st">"glucose"</span>], kind<span class="op">=</span><span class="st">"both"</span>, ax<span class="op">=</span>ax)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
-<pre><code>#&gt; &lt;sklearn.inspection._plot.partial_dependence.PartialDependenceDisplay object at 0x3340e2450&gt;</code></pre>
+<pre><code>#&gt; &lt;sklearn.inspection._plot.partial_dependence.PartialDependenceDisplay object at 0x3563c9d90&gt;</code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb27"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a>fig.tight_layout()</span>
 <span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
