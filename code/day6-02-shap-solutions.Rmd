@@ -1,5 +1,5 @@
 ---
-title: "Exercise 9.2 — SHAP values: global and local explanations (with solutions)"
+title: "Exercise 9.2 — Local understanding: one patient at a time (with solutions)"
 output: html_document
 ---
 
@@ -7,18 +7,14 @@ output: html_document
 
 *Open it in RStudio and run it a chunk at a time. Keep it in the folder that holds your `data` folder. This version has the worked answers filled in.*
 
-Exercise 9.1 ranked the variables for the forest as a whole. It did not say
-which way a variable pushes the risk, and it said nothing about any one
-patient. **SHAP values** do both. For every patient and every variable, a SHAP
-value says how much that variable moved this patient's predicted probability
-away from the average prediction.
+Exercise 9.1 looked at the forest as a whole: **global** methods. This
+exercise looks at one patient at a time: **local** methods. Two of them:
 
-**Goal.** In this exercise you will:
-
-- compute SHAP values for the test patients and check that they add up to the
-  prediction;
-- read two global plots: the mean absolute SHAP bar plot and the beeswarm;
-- read the waterfall plot for one patient.
+- **ICE curves** (individual conditional expectation): the partial dependence
+  plot of Exercise 9.1, drawn for each patient separately.
+- **SHAP values**: how much each variable moved one patient's predicted
+  probability up or down from the average prediction. Put together for all
+  patients, they also give a global picture.
 
 > **The plots are for looking at**
 >
@@ -28,10 +24,11 @@ away from the average prediction.
 
 ```{r}
 # Packages for this exercise. If one is missing, remove the # and run this line once:
-# install.packages(c("tidyverse", "tidymodels", "ranger", "kernelshap", "shapviz"))
+# install.packages(c("tidyverse", "tidymodels", "ranger", "pdp", "kernelshap", "shapviz"))
 
 library(tidyverse)
 library(tidymodels)
+library(pdp)                   # partial dependence and ICE curves
 library(kernelshap)            # computes SHAP values for any model
 library(shapviz)               # plots SHAP values
 
@@ -39,8 +36,10 @@ theme_set(theme_bw())          # white background for every plot
 options(pillar.sigfig = 3)     # show three significant figures in tables
 ```
 
-The same data ([`data/diabetes_clean.csv`](data/diabetes_clean.csv)), outcome
-and five predictors as Exercise 9.1.
+### The model
+
+The same people and five predictors as Exercise 9.1, without the noise column
+([`data/diabetes_clean.csv`](data/diabetes_clean.csv)).
 
 ```{r}
 diabetes <- read_csv("data/diabetes_clean.csv") |>
@@ -58,8 +57,7 @@ train <- training(split)
 test  <- testing(split)
 ```
 
-The same random forest as Exercise 9.1, fitted on the training rows and
-evaluated once on the test rows.
+The same random forest as Exercise 9.1, on these five predictors.
 
 ```{r}
 rf_spec <- rand_forest(trees = 500) |>
@@ -80,7 +78,43 @@ The forest reaches a test AUC of 0.753.
 
 ------------------------------------------------------------------------
 
-### Part 1 — SHAP values for the test patients
+### Part 1 — ICE curves: one line per patient
+
+For one patient, set her glucose to 57, then a little higher, and so on up to
+194, keep everything else about her as it is, and predict each time. The curve
+you get is her **ICE curve**. `partial()` from **pdp**, with `ice = TRUE`,
+draws one for every test patient. Their average is the partial dependence plot
+of Exercise 9.1.
+
+```{r}
+ice_glucose <- partial(extract_fit_engine(rf_fit),
+                       pred.var = "glucose",
+                       train = test |> select(-diabetes),
+                       prob = TRUE,
+                       which.class = 2,
+                       ice = TRUE)                     # one curve per patient
+```
+
+```{r}
+#| fig-height: 3.5
+ice_glucose |>
+  ggplot(aes(x = glucose, y = yhat)) +
+  geom_line(aes(group = yhat.id), colour = "grey60", alpha = 0.4) +
+  stat_summary(fun = mean, geom = "line", colour = "steelblue", linewidth = 1.2) +
+  labs(x = "Glucose (mg/dL)", y = "Predicted probability of diabetes",
+       title = "ICE curves (grey) and their average, the PDP (blue)")
+```
+
+**Question!** Do all the grey curves have the same shape?
+
+Every curve ends higher than it starts, but they start at different heights
+(from 0.07 to 0.47) and rise by very different amounts (from 0.15 to 0.75).
+How much glucose matters depends on a patient's other values. The average
+curve, the PDP, hides that.
+
+------------------------------------------------------------------------
+
+### Part 2 — One patient: SHAP values and the waterfall
 
 Start from the **baseline**: the average prediction. A patient's SHAP values
 share out the gap between the baseline and that patient's prediction, one
@@ -89,7 +123,8 @@ pushes it **down**. Added together, they give the prediction exactly:
 
 **baseline + the SHAP values of all variables = the prediction.**
 
-**kernelshap** computes SHAP values for any model. A variable we "do not know"
+**kernelshap** computes SHAP values for any model: it is model-agnostic, like
+permutation importance in Exercise 9.1. A variable we "do not know"
 is filled in from a **background** sample of 100 training patients. We explain
 the 150 test patients, and **shapviz** keeps the values for the probability of
 `pos`. This takes about 15 seconds.
@@ -128,54 +163,7 @@ test_preds$.pred_pos[1]
 
 > Both lines give 0.706. Glucose contributes by far the most (+0.353).
 
-------------------------------------------------------------------------
-
-### Part 2 — The global view: bar plot and beeswarm
-
-We now have 150 × 5 SHAP values. The **mean absolute SHAP value** of a
-variable says how far, on average, it moves a patient's prediction, up or
-down. It is a variable importance, in units of probability.
-
-```{r}
-get_shap_values(sv_pos) |>
-  abs() |>
-  colMeans() |>
-  sort(decreasing = TRUE)
-```
-
-Glucose moves a prediction by 0.162 on average. The other four variables move
-it by between 0.027 and 0.066.
-
-The bar plot draws the same numbers:
-
-```{r}
-#| fig-height: 3.5
-sv_importance(sv_pos, fill = "steelblue")
-```
-
-The **beeswarm** shows every patient. Each dot is one patient's SHAP value for
-one variable. The colour is the patient's value of that variable, from low to
-high.
-
-```{r}
-#| fig-height: 3.5
-sv_importance(sv_pos, kind = "beeswarm")
-```
-
-**Question!** In the glucose row, where are the patients with high glucose,
-and where are those with low glucose?
-
-High glucose sits on the right: it pushes the risk up, by as much as 0.424.
-Low glucose sits on the left and pushes it down, by as much as 0.362. The bar
-plot gives only the size of each effect. The beeswarm also gives its direction,
-patient by patient.
-
-------------------------------------------------------------------------
-
-### Part 3 — One patient: the waterfall plot
-
-A **local** explanation answers: *why did the model give this patient this
-risk?* Take the first test patient again:
+Now the waterfall plot for the same patient:
 
 ```{r}
 test_preds |>
@@ -219,9 +207,59 @@ sv_waterfall(sv_pos, row_id = highest)
 > predicted risk of 0.922. She does have diabetes. Every variable pushes her risk
 > up: glucose by 0.358, BMI by 0.105, and the other three by 0.042 or less.
 
+------------------------------------------------------------------------
+
+### Part 3 — All patients: the beeswarm
+
+We now have 150 × 5 SHAP values. The **mean absolute SHAP value** of a
+variable says how far, on average, it moves a patient's prediction, up or
+down. It is a variable importance, in units of probability.
+
+```{r}
+get_shap_values(sv_pos) |>
+  abs() |>
+  colMeans() |>
+  sort(decreasing = TRUE)
+```
+
+Glucose moves a prediction by 0.162 on average. The other four variables move
+it by between 0.027 and 0.066. Each SHAP value is local, but together they
+give a global ranking. It need not match the permutation importance of
+Exercise 9.1: SHAP measures how much the predictions move with a variable,
+not whether that variable helps to predict new patients.
+
+The **beeswarm** shows every patient. Each dot is one patient's SHAP value for
+one variable. The colour is the patient's value of that variable, from low to
+high.
+
+```{r}
+#| fig-height: 3.5
+sv_importance(sv_pos, kind = "beeswarm")
+```
+
+**Question!** In the glucose row, where are the patients with high glucose,
+and where are those with low glucose?
+
+High glucose sits on the right: it pushes the risk up, by as much as 0.424.
+Low glucose sits on the left and pushes it down, by as much as 0.362. The mean
+absolute SHAP gives only the size of each effect. The beeswarm also gives its
+direction, patient by patient.
+
 > **Key points**
 >
-> - A SHAP value is one variable's push on one patient's prediction, up or down from the baseline (the average prediction).
-> - Baseline + the SHAP values of all variables = the prediction, exactly.
-> - Mean absolute SHAP ranks the variables; the beeswarm also shows the direction of each effect.
+> - An ICE curve shows how one patient's prediction changes with one variable. The PDP is their average, and it can hide patients who differ.
+> - A SHAP value is one variable's push on one patient's prediction, up or down from the baseline (the average prediction). Baseline + the SHAP values = the prediction, exactly.
 > - The waterfall plot explains one patient's prediction. It says what the model did, not whether the model was right.
+> - The beeswarm puts every patient's SHAP values together: the size and the direction of each effect.
+
+------------------------------------------------------------------------
+
+**Before you trust an explanation.** An explanation is only as good as the
+data and the model behind it. A **sensitivity analysis** repeats the
+evaluation and the explanations in subgroups of patients and on other samples,
+to check that the conclusions hold and do not come from biased or
+unrepresentative data.
+
+**To explore further.** The **DALEX** package, for R and Python, puts these
+explanations and many more behind one interface. The free book
+[*Explanatory Model Analysis*](https://ema.drwhy.ai) shows how to use it.
