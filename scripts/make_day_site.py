@@ -199,6 +199,10 @@ def build_day(day, answers=False):
     (work / "data").mkdir()
     for f in data:
         shutil.copy2(ROOT / f, work / f)
+    # Pictures the chapters show from images/ (not part of the data download).
+    for img in sorted({m for t in texts for m in re.findall(r"\]\((images/[\w./-]+)\)", t)}):
+        (work / img).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / img, work / img)
     with zipfile.ZipFile(work / "data" / ("day%d-data.zip" % day), "w",
                          zipfile.ZIP_DEFLATED) as z:
         for f in data:
