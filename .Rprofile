@@ -10,7 +10,7 @@
 
 local({
   pkgs <- c("pandas", "numpy", "matplotlib", "seaborn", "scikit-learn",
-                 "joblib", "shap", "dalex>=1.8", "plotly")
+                 "joblib", "shap", "plotly")
   if (nzchar(Sys.getenv("RETICULATE_PYTHON"))) return(invisible(NULL))
   if (!requireNamespace("reticulate", quietly = TRUE)) return(invisible(NULL))
   if (!exists("py_require", envir = asNamespace("reticulate"))) {
