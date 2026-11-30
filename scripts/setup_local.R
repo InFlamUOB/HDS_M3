@@ -21,7 +21,7 @@ r_pkgs  <- c("tidymodels", "tidyverse", "data.table", "rpart", "reticulate",
              "glmnet",      # penalised regression (Day 5.5)
              "vip",         # variable importance (Days 5-6)
              "pdp",                          # partial dependence and ICE (Day 9)
-             "kernelshap", "shapviz",        # SHAP values and plots (Day 9)
+             "kernelshap",                   # SHAP values (Day 9)
              "patchwork")                    # plots side by side
 py_pkgs <- c("pandas", "numpy", "matplotlib", "seaborn", "scikit-learn", "joblib",
              "shap", "plotly")   # shap: Day 9

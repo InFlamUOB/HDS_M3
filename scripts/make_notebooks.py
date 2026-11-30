@@ -300,6 +300,11 @@ def extract(path, lang, test=False):
     """(title, items) for one chapter in one language."""
     text = path.read_text()
     text = re.sub(r"^---\n.*?\n---\n", "", text, flags=re.S)
+    # Pictures stored in images/ point to their copy on the web site, so they
+    # also show in a notebook downloaded on its own.
+    day = day_of(path.stem)
+    if day:
+        text = text.replace("](images/", "](%sday%s/images/" % (SITE, day))
     nodes, _ = parse(text.splitlines())
     # Chapters that set the languages side by side (several small tabs, or
     # columns) also show the other language's code, not run, for comparison.
