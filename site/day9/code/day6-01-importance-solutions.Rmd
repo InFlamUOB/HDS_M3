@@ -1,11 +1,11 @@
 ---
-title: "Exercise 9.1 — Global understanding: which variables matter, and how?"
+title: "Exercise 9.1 — Global understanding: which variables matter, and how? (with solutions)"
 output: html_document
 ---
 
 *HDS MSc · Module 3 · the R version of this exercise; the web page is at <https://inflamuob.github.io/HDS_M3/day9/day6-01-importance.html>.*
 
-*Open it in RStudio and run it a chunk at a time. Keep it in the folder that holds your `data` folder. Cells with `______` are blanks for you to fill in.*
+*Open it in RStudio and run it a chunk at a time. Keep it in the folder that holds your `data` folder. This version has the worked answers filled in.*
 
 Day 5 ended with a random forest that predicts diabetes well but cannot be
 read like a tree or a logistic regression. This exercise looks at the model as
@@ -138,25 +138,31 @@ prob_diabetes <- function(object, newdata) {
 Which rows should be shuffled: the training rows or the test rows? Fill in
 the blank.
 
-```{r}
-# Replace every ______ below, then run this cell.
-set.seed(1)
-perm <- vi(rf_fit,
-           method = "permute",           # permutation importance
-           train = ______,               # the rows to shuffle and predict (vip calls them "train")
-           target = "diabetes",
-           metric = "roc_auc",
-           event_level = "second",       # "pos" is the second level
-           nsim = 20,                    # shuffles per variable
-           pred_wrapper = prob_diabetes)
-perm
-```
-
 > **Stuck?**
 >
 > Permutation importance asks how well the model predicts people it has not
 > seen. Which data frame holds them? The argument is called `train`, but it
 > simply means "the rows to use".
+
+> **Worked answer**
+
+```{r}
+set.seed(1)
+perm <- vi(rf_fit,
+           method = "permute",
+           train = test,
+           target = "diabetes",
+           metric = "roc_auc",
+           event_level = "second",
+           nsim = 20,
+           pred_wrapper = prob_diabetes)
+perm
+```
+
+> `noise` comes out at 0.001, with a standard deviation of 0.005: zero, as it
+> should. Only glucose (0.131) and BMI (0.030) clearly beat it. The pedigree
+> function (0.010) is within about one standard deviation of it, and age and
+> pregnancies come out slightly *below* it.
 
 ```{r}
 perm |>
@@ -211,10 +217,15 @@ there. The steps come from the forest's splits.
 **Your turn.** Draw the partial dependence plot for age and describe it in
 words.
 
+> **Stuck?**
+>
+> Only `pred.var` changes: give the name of the variable as a string, in quotes.
+
+> **Worked answer**
+
 ```{r}
-# Replace every ______ below, then run this cell.
 pd_age <- partial(extract_fit_engine(rf_fit),
-                  pred.var = "______",
+                  pred.var = "age",
                   train = test |> select(-diabetes),
                   prob = TRUE,
                   which.class = 2)
@@ -224,9 +235,9 @@ pd_age |>
   geom_line(colour = "steelblue", linewidth = 1.2)
 ```
 
-> **Stuck?**
->
-> Only `pred.var` changes: give the name of the variable as a string, in quotes.
+> The average predicted risk rises steeply from 0.29 at age 21 to about 0.43 by
+> 30, stays near 0.46 from 40 to 60, then dips slightly at the oldest ages. Remember that
+> a PDP is an average over patients: Exercise 9.2 looks at them one by one.
 
 > **Key points**
 >
