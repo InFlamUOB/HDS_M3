@@ -367,8 +367,9 @@ def build_book():
     # assignment starter) keeps its plain notebooks.
     (work / "code").mkdir()
     for name in chapters:
+        has_answers = "show-solutions" in (ROOT / name).read_text()
         for ext in (".Rmd", ".ipynb"):
-            for sfx in ("-solutions", ""):
+            for sfx in ("-solutions", "") if has_answers else ("",):
                 src = ROOT / "code" / (name[:-4] + sfx + ext)
                 if src.exists():
                     shutil.copy2(src, work / "code" / src.name)
