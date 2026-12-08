@@ -1,0 +1,234 @@
+---
+title: "Exercise 5.2 — Hyperparameters: choosing the lasso penalty"
+output: html_document
+---
+
+*HDS MSc · Module 3 · the R version of this exercise; the web page is at <https://inflamuob.github.io/HDS_M3/day5/day5-02-regularisation.html>.*
+
+*Open it in RStudio and run it a chunk at a time. Keep it in the folder that holds your `data` folder. Every cell is filled in: run each one in turn.*
+
+Some settings of a model are not learnt from the data: we choose them before
+fitting. They are called **hyperparameters**. The lasso has one that matters
+most, the size of its penalty, $\lambda$. A small penalty keeps almost every
+column; a large one sets more and more coefficients to exactly zero.
+
+We choose $\lambda$ by trying several values and keeping the one that predicts
+best on rows the model was not fitted on: a **validation set**. The test set
+stays untouched until the very end. This exercise has no blanks: every cell is
+filled in. Run each one, read what it prints, and make sure you understand each
+step of the search.
+
+> **The plots are for looking at**
+>
+> The code for every plot is included, so that you can run it and see the figure. You are not expected to write it yourself.
+
+### Packages and data
+
+```{r}
+# Packages for this exercise. If one is missing, remove the # and run this line once:
+# install.packages(c("tidyverse", "tidymodels", "glmnet"))
+
+library(tidyverse)
+library(tidymodels)
+
+theme_set(theme_bw())          # white background for every plot
+options(pillar.sigfig = 4)     # show four significant figures in tables
+```
+
+The data are in [`data/diabetes_markers.csv`](data/diabetes_markers.csv): the
+750 people from earlier exercises. The outcome is `glucose`. There are five
+real measurements (`pregnant`, `mass`, `pedigree`, `age`, and `diabetes`, 1 for
+yes and 0 for no) and 150 extra columns, `marker_001` to `marker_150`. The
+markers are random numbers with no link to glucose, added on purpose. A good
+model should ignore them.
+
+```{r}
+markers <- read_csv("data/diabetes_markers.csv")
+dim(markers)
+```
+
+------------------------------------------------------------------------
+
+### Part 1 — Three sets: training, validation and test
+
+So far we split the data in two. To choose a hyperparameter we need three sets:
+the model is fitted on the **training** rows, each penalty is compared on the
+**validation** rows, and the chosen model is checked once on the **test** rows.
+`initial_validation_split()` makes all three in one go: 60%, 20% and 20%.
+
+```{r}
+set.seed(42)
+split <- initial_validation_split(markers, prop = c(0.6, 0.2))
+
+train      <- training(split)
+validation <- validation(split)
+test       <- testing(split)
+
+nrow(train)
+nrow(validation)
+nrow(test)
+
+val_set <- validation_set(split)   # the training/validation pair, ready for tune_grid()
+val_set
+```
+
+450 training rows, 150 validation rows and 150 test rows. `val_set` is a table
+with a single row: one way of splitting, 450 rows to fit and 150 to assess.
+
+------------------------------------------------------------------------
+
+### Part 2 — The workflow, with the penalty left open
+
+The recipe standardises every predictor, because the penalty treats all
+coefficients alike and should not depend on their units. In the model,
+`penalty = tune()` means "to be chosen", and `mixture = 1` makes it a lasso.
+
+```{r}
+lasso_rec <- recipe(glucose ~ ., data = train) |>
+  step_normalize(all_predictors())
+
+lasso_model <- linear_reg(penalty = tune(), mixture = 1) |>
+  set_engine("glmnet")
+
+lasso_wf <- workflow(lasso_rec, lasso_model)
+lasso_wf
+```
+
+`extract_parameter_set_dials()` lists the settings marked with `tune()`, and
+what kind of values each one takes:
+
+```{r}
+extract_parameter_set_dials(lasso_wf)
+```
+
+> **Where to find a model's hyperparameters**
+>
+> Every tidymodels model lists its hyperparameters ("tuning parameters") in its
+> help page, for each engine. For this model see
+> [linear regression with glmnet](https://parsnip.tidymodels.org/reference/details_linear_reg_glmnet.html),
+> or type `?linear_reg` in R. To browse all models and engines, use the
+> [tidymodels model search](https://www.tidymodels.org/find/parsnip/). The
+> ranges and scales used for each hyperparameter in a grid are in the
+> [dials reference](https://dials.tidymodels.org/reference/index.html), for
+> example `penalty()`.
+
+------------------------------------------------------------------------
+
+### Part 3 — The grid
+
+The grid is the list of penalties to try, one per row. `grid_regular()` from
+dials (loaded with tidymodels) makes it for us. `penalty()` knows that
+penalties are best spread out on a log scale, so `range = c(-2, 1)` means from
+$10^{-2} = 0.01$ to $10^{1} = 10$, and `levels = 10` gives 10 values evenly
+spaced on that scale:
+
+```{r}
+penalty_grid <- grid_regular(penalty(range = c(-2, 1)), levels = 10)
+penalty_grid
+```
+
+Small penalties are close together and large ones far apart, so each step
+changes the model by a similar amount.
+
+> **Other kinds of grid**
+>
+> A regular grid is the simplest choice. dials also has `grid_random()` (random
+> values) and `grid_space_filling()` (values spread out to cover the range well,
+> for example a Latin hypercube), which help when there are several
+> hyperparameters at once. See the
+> [dials grid functions](https://dials.tidymodels.org/reference/grid_regular.html),
+> [space-filling grids](https://dials.tidymodels.org/reference/grid_space_filling.html),
+> and the chapter on grid search in
+> [Tidy Modeling with R](https://www.tmwr.org/grid-search).
+
+------------------------------------------------------------------------
+
+### Part 4 — The search
+
+`tune_grid()` does the work: for each penalty in the grid, it fits the workflow
+on the 450 training rows and computes the RMSE on the 150 validation rows.
+
+```{r}
+lasso_res <- tune_grid(lasso_wf,
+                       resamples = val_set,
+                       grid      = penalty_grid,
+                       metrics   = metric_set(rmse))
+
+collect_metrics(lasso_res)
+```
+
+`collect_metrics()` shows one row per penalty. The `mean` column is the
+validation RMSE (`n` is 1 because there is one validation set).
+
+```{r}
+autoplot(lasso_res) +
+  labs(title = "Validation RMSE for each penalty")
+```
+
+```{r}
+best_penalty <- select_best(lasso_res, metric = "rmse")
+best_penalty
+```
+
+**Question!** Which penalty predicts best on the validation rows? What happens
+to the RMSE with a smaller and with a larger penalty?
+
+The validation RMSE is 35.49 with the smallest penalty, falls to
+30.41 at a penalty of 2.154, and rises again to 31.58 at 10.
+Too small a penalty lets the model use the random markers; too large a penalty
+also removes real measurements.
+
+------------------------------------------------------------------------
+
+### Part 5 — The final model, checked once on the test rows
+
+`finalize_workflow()` puts the chosen penalty into the workflow. `last_fit()`
+then refits it on the training and validation rows together (600 people) and
+evaluates it once on the 150 test rows.
+
+```{r}
+final_wf  <- finalize_workflow(lasso_wf, best_penalty)
+final_fit <- last_fit(final_wf, split, add_validation_set = TRUE)
+
+collect_metrics(final_fit)
+```
+
+Which columns did the lasso keep? These are the coefficients that are not zero:
+
+```{r}
+tidy(extract_fit_parsnip(final_fit)) |>
+  filter(estimate != 0)
+```
+
+For comparison, the same model without a penalty:
+
+```{r}
+plain_fit <- last_fit(workflow(lasso_rec, linear_reg()), split, add_validation_set = TRUE)
+collect_metrics(plain_fit)
+```
+
+**Question!** How many of the 150 markers did the lasso keep? Which model
+predicts the test rows better?
+
+The lasso kept 8 markers, with small coefficients, and set the other 142 to
+zero. Of the real measurements it kept `mass`, `age` and `diabetes`. Its
+test RMSE is 27.93, against 29.11 without a penalty: the model
+without a penalty uses every marker, and the noise it learnt from them costs it
+on new people.
+
+> **Key points**
+>
+> - A hyperparameter is chosen before fitting. For the lasso it is the penalty.
+> - Training rows fit the model, validation rows choose the penalty, test rows check the final model once.
+> - `tune_grid()` fits every value in the grid and scores it on the validation rows; `select_best()` picks one; `last_fit()` refits and tests.
+> - The lasso set most of the useless markers to zero, and predicted new people better than the model without a penalty.
+
+> **What comes next**
+>
+> The lasso and ridge mix (`mixture` in R, `l1_ratio` with `ElasticNet` in
+> Python) is a second hyperparameter, tuned the same way by adding it to the grid.
+> Exercise 5.3 replaces the single validation set with **cross-validation**,
+> which repeats the comparison on several splits of the training rows. The
+> reading at the end of the day,
+> [Lasso and ridge in a picture](day5-05-lasso-ridge-picture.qmd), shows why the
+> lasso can set a coefficient to exactly zero.
