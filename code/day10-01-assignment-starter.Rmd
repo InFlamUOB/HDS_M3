@@ -9,14 +9,14 @@ output: html_document
 
 ## Overview
 
-This page gives you the simplest complete pipeline for the group
-assignment: predict kidney function at 12 months (`egfr_12m`) in the
-hospital cohort, then check the model on the patients from the new
-hospital.
+For Part B of the assignment you build a supervised machine learning
+pipeline that predicts eGFR at 12 months (`egfr_12m`). In Part C you use
+your final model on an external cohort: the patients of a new hospital.
 
-Get this running first. It gives you a working pipeline and a first
-leaderboard score. Then improve it one step at a time, using the extras
-further down.
+This pipeline is the main learning of the whole module, so make sure that
+everyone in your group can understand it and build one. To help you, here
+is a very basic pipeline to build on. Make sure you understand what every
+line of the code does.
 
 ## Four functions are all you need
 
@@ -42,14 +42,17 @@ steps, not the steps themselves.
 
 ## The data
 
-Download [**`kidney_cohort.csv`**](data/kidney_cohort.csv)
-and [**`new_hospital.csv`**](data/new_hospital.csv)
-into your `data` folder. The data dictionary in the assignment brief
-describes every column.
+The two files, `kidney_cohort.csv` and `new_hospital.csv`, come with the
+assignment brief. Save them in a folder called `data`. Before you start,
+read the description of each column in the data dictionary.
 
 ## Part 1 — The basic pipeline
 
-We start with four columns:
+We build a simple predictive model with just four predictors, with no
+preprocessing and no feature engineering. It takes seven short steps; the
+four functions above are steps 2, 3, 5 and 6.
+
+The four predictors are:
 
 - `age`, in years: a **continuous** variable;
 - `nsaid_count`, the number of anti-inflammatory painkillers: a **count**;
@@ -57,19 +60,13 @@ We start with four columns:
   They are stored as numbers, so we tell the software they are categories
   straight after reading the data.
 
-**Load the cohort**
+### Step 1 — Load the libraries
 
 ```{r}
 # install.packages(c("tidyverse",
 #                    "tidymodels"))
 library(tidyverse)
 library(tidymodels)
-
-cohort <- read_csv(
-  "data/kidney_cohort.csv") |>
-  # 0/1 columns are categories
-  mutate(diabetes = factor(diabetes),
-         ras_blocker = factor(ras_blocker))
 ```
 
 *For comparison, the same step in Python (not run here):*
@@ -84,7 +81,29 @@ from sklearn.linear_model import (
     LinearRegression)
 from sklearn.metrics import (
     root_mean_squared_error)
+```
 
+### Step 2 — Load the data and choose the columns
+
+Read the cohort, mark the categorical columns, then keep the outcome
+(`egfr_12m`, what we are trying to predict) and the four predictors.
+
+```{r}
+cohort <- read_csv(
+  "data/kidney_cohort.csv") |>
+  # 0/1 columns are categories
+  mutate(diabetes = factor(diabetes),
+         ras_blocker = factor(ras_blocker))
+
+# the outcome and the predictors
+model_data <- cohort |>
+  select(egfr_12m, age, nsaid_count,
+         diabetes, ras_blocker)
+```
+
+*For comparison, the same step in Python (not run here):*
+
+```python
 cohort = pd.read_csv(
     "data/kidney_cohort.csv")
 
@@ -94,14 +113,21 @@ categorical = ["diabetes",
 cohort[categorical] = (
     cohort[categorical]
     .astype("category"))
+
+predictors = ["age",
+              "nsaid_count",
+              "diabetes",
+              "ras_blocker"]
+X = cohort[predictors]  # predictors
+y = cohort["egfr_12m"]  # outcome
 ```
 
-**Split into training (80%) and test (20%) patients**
+### Step 3 — Split into training (80%) and test (20%) patients
 
 ```{r}
 set.seed(42)
 split <- initial_split(
-  cohort, prop = 0.8)
+  model_data, prop = 0.8)
 
 train <- training(split)
 test  <- testing(split)
@@ -110,25 +136,33 @@ test  <- testing(split)
 *For comparison, the same step in Python (not run here):*
 
 ```python
-predictors = ["age",
-              "nsaid_count",
-              "diabetes",
-              "ras_blocker"]
-
 X_train, X_test, y_train, y_test = (
     train_test_split(
-        cohort[predictors],
-        cohort["egfr_12m"],
+        X, y,
         test_size=0.2,
         random_state=42))
 ```
 
-**Fit: a pipeline (Python) or workflow (R) holding the model, fitted on
-the training patients only**
+### Step 4 — Choose the learning algorithm
+
+Here we use linear regression.
 
 ```{r}
 model <- linear_reg()
+```
 
+*For comparison, the same step in Python (not run here):*
+
+```python
+model = LinearRegression()
+```
+
+### Step 5 — Fit the algorithm to the training patients
+
+The model goes into a pipeline (Python) or a workflow (R), which is then
+fitted on the training patients only.
+
+```{r}
 wf <- workflow() |>
   add_formula(egfr_12m ~ age +
                 nsaid_count +
@@ -142,8 +176,6 @@ wf_fit <- fit(wf, data = train)
 *For comparison, the same step in Python (not run here):*
 
 ```python
-model = LinearRegression()
-
 pipe = Pipeline([
     ("model", model),
 ])
@@ -151,7 +183,10 @@ pipe = Pipeline([
 pipe.fit(X_train, y_train)
 ```
 
-**Predict the test patients and measure the error**
+### Step 6 — Predict the test patients and evaluate
+
+First the error over all test patients (RMSE), then the true and predicted
+eGFR side by side for a few of them.
 
 ```{r}
 test_pred <- test |>
@@ -162,14 +197,6 @@ rmse(test_pred, truth = egfr_12m,
      estimate = .pred)
 ```
 
-```{r}
-# a few patients: true and predicted
-test_pred |>
-  select(patient_id, egfr_12m,
-         .pred) |>
-  head()
-```
-
 *For comparison, the same step in Python (not run here):*
 
 ```python
@@ -177,28 +204,61 @@ pred = pipe.predict(X_test)
 root_mean_squared_error(y_test, pred)
 ```
 
+```{r}
+# a few patients: true and predicted
+test_pred |>
+  select(true = egfr_12m,
+         predicted = .pred) |>
+  head()
+```
+
 *For comparison, the same step in Python (not run here):*
 
 ```python
 # a few patients: true and predicted
 pd.DataFrame({
-    "patient_id":
-        cohort.loc[y_test.index,
-                   "patient_id"],
-    "egfr_12m": y_test,
+    "true": y_test.values,
     "predicted": pred.round(1),
 }).head()
 ```
 
 The error is about 21–23. Predicting the average eGFR for everyone gives
 about 23, so this model is only a little better. That is your starting
-point.
+point. Compare the true and predicted values: some patients are predicted
+well, others are far off.
 
-Compare the true and predicted values: some patients are predicted well,
-others are far off.
+### Step 7 — Understand the model
 
-**External validation: predict the new hospital and save the file for the
-leaderboard**
+For linear regression, the coefficients show what the model has learnt.
+
+```{r}
+wf_fit |>
+  extract_fit_parsnip() |>
+  tidy()
+```
+
+*For comparison, the same step in Python (not run here):*
+
+```python
+pd.DataFrame({
+    "predictor": predictors,
+    "coefficient": model.coef_.round(2),
+})
+```
+
+Each coefficient is the change in predicted eGFR for one unit more of that
+predictor, with the others kept the same: one more year of age, one more
+painkiller, or having diabetes (or a RAS blocker) rather than not. Do the
+signs make clinical sense?
+
+## External validation: the new hospital
+
+You now have a final predictive model, so you can apply it to the external
+cohort too. You predict eGFR for the new hospital's patients in the same way
+as for your test patients. The main difference: `new_hospital.csv` has no
+true eGFR (no `egfr_12m`), so you cannot calculate the RMSE yourself. You
+upload your predictions to the leaderboard app, which holds the true values
+and calculates it for you.
 
 ```{r}
 new_hospital <- read_csv(
@@ -248,10 +308,13 @@ model scores about 22.5 on the new hospital.
 > and to the new hospital, and learns nothing new. This is why the new
 > hospital must go through exactly the same pipeline.
 
+This is the basic pipeline you need to understand. Then build on it.
+
 ## Part 2 — Extras: what to change
 
-Each extra changes one piece of the pipeline above. The four steps stay
-the same.
+The key extras to learn about are Extra 1 (preprocessing), Extra 2 (a
+different model) and Extra 3 (tuning). Each changes one piece of the
+pipeline above; the steps stay the same.
 
 ### Extra 1 — Preprocessing: this is where steps go
 
@@ -261,6 +324,18 @@ only. As an example we add urine ACR, which has missing values (filled
 with the median) and is very skewed (log transformed).
 
 ```{r}
+# NEW: ACR added to the columns
+model_data <- cohort |>
+  select(egfr_12m, age, nsaid_count,
+         diabetes, ras_blocker,
+         acr_mg_mmol)
+
+set.seed(42)
+split <- initial_split(
+  model_data, prop = 0.8)
+train <- training(split)
+test  <- testing(split)
+
 # NEW: a recipe replaces the formula
 rec <- recipe(
   egfr_12m ~ age + nsaid_count +
@@ -295,15 +370,18 @@ from sklearn.impute import (
 from sklearn.preprocessing import (
     FunctionTransformer)
 
+# NEW: ACR added to the predictors
 predictors = ["age",
               "nsaid_count",
               "diabetes",
               "ras_blocker",
               "acr_mg_mmol"]
+X = cohort[predictors]
+y = cohort["egfr_12m"]
+
 X_train, X_test, y_train, y_test = (
     train_test_split(
-        cohort[predictors],
-        cohort["egfr_12m"],
+        X, y,
         test_size=0.2,
         random_state=42))
 
