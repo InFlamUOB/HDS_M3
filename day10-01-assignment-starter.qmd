@@ -1,0 +1,544 @@
+---
+engine: knitr
+---
+
+{{< include _common.qmd >}}
+
+# Exercise 10.1 — The group assignment: your starter pipeline {#sec-assignment-starter}
+
+**Download this exercise as a notebook:** [**R Markdown (.Rmd)**](code/day10-01-assignment-starter.Rmd){download="day10-01-assignment-starter.Rmd"} for R, or [**Jupyter (.ipynb)**](code/day10-01-assignment-starter.ipynb){download="day10-01-assignment-starter.ipynb"} for Python.
+
+## Overview
+
+This page gives you the simplest complete pipeline for the group
+assignment: predict kidney function at 12 months (`egfr_12m`) in the
+hospital cohort, then check the model on the patients from the new
+hospital.
+
+Get this running first. It gives you a working pipeline and a first
+leaderboard score. Then improve it one step at a time, using the extras
+further down.
+
+## Four functions are all you need
+
+Every machine learning pipeline in this module, however complex, is built
+from the same four steps:
+
+| Step | What it does | Python | R |
+|---|---|---|---|
+| **Load** | Read the data | `pd.read_csv()` | `read_csv()` |
+| **Split** | Keep some patients aside for testing | `train_test_split()` | `initial_split()` |
+| **Fit** | Learn from the training patients | `pipe.fit()` | `fit()` |
+| **Predict** | Apply what was learnt to new patients | `pipe.predict()` | `predict()` |
+
+Then you measure the error with RMSE. Everything else (cleaning,
+preprocessing, other models, tuning) changes what goes into these four
+steps, not the steps themselves.
+
+## The data
+
+Download [**`kidney_cohort.csv`**](data/kidney_cohort.csv){download="kidney_cohort.csv"}
+and [**`new_hospital.csv`**](data/new_hospital.csv){download="new_hospital.csv"}
+into your `data` folder. The data dictionary in the assignment brief
+describes every column.
+
+## Part 1 — The basic pipeline
+
+We use three columns that need no cleaning: `diabetes` (0/1),
+`ras_blocker` (0/1) and `nsaid_count` (a count).
+
+**Load the cohort**
+
+:::::: columns
+::: {.column width="48%"}
+**Python**
+
+```{python}
+# pip install pandas numpy scikit-learn
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import (
+    train_test_split)
+from sklearn.pipeline import Pipeline
+from sklearn.linear_model import (
+    LinearRegression)
+from sklearn.metrics import (
+    root_mean_squared_error)
+
+cohort = pd.read_csv(
+    "data/kidney_cohort.csv")
+```
+:::
+
+::: {.column width="4%"}
+:::
+
+::: {.column width="48%"}
+**R**
+
+```{r}
+# install.packages(c("tidyverse",
+#                    "tidymodels"))
+library(tidyverse)
+library(tidymodels)
+
+cohort <- read_csv(
+  "data/kidney_cohort.csv")
+```
+:::
+::::::
+
+**Split into training (80%) and test (20%) patients**
+
+:::::: columns
+::: {.column width="48%"}
+**Python**
+
+```{python}
+predictors = ["diabetes",
+              "ras_blocker",
+              "nsaid_count"]
+
+X_train, X_test, y_train, y_test = (
+    train_test_split(
+        cohort[predictors],
+        cohort["egfr_12m"],
+        test_size=0.2,
+        random_state=42))
+```
+:::
+
+::: {.column width="4%"}
+:::
+
+::: {.column width="48%"}
+**R**
+
+```{r}
+set.seed(42)
+split <- initial_split(
+  cohort, prop = 0.8)
+
+train <- training(split)
+test  <- testing(split)
+```
+:::
+::::::
+
+**Fit: a pipeline (Python) or workflow (R) holding the model, fitted on
+the training patients only**
+
+:::::: columns
+::: {.column width="48%"}
+**Python**
+
+```{python}
+pipe = Pipeline([
+    ("model", LinearRegression()),
+])
+
+pipe.fit(X_train, y_train)
+```
+:::
+
+::: {.column width="4%"}
+:::
+
+::: {.column width="48%"}
+**R**
+
+```{r}
+wf <- workflow() |>
+  add_formula(egfr_12m ~ diabetes +
+                ras_blocker +
+                nsaid_count) |>
+  add_model(linear_reg())
+
+wf_fit <- fit(wf, data = train)
+```
+:::
+::::::
+
+**Predict the test patients and measure the error**
+
+:::::: columns
+::: {.column width="48%"}
+**Python**
+
+```{python}
+pred = pipe.predict(X_test)
+root_mean_squared_error(y_test, pred)
+```
+:::
+
+::: {.column width="4%"}
+:::
+
+::: {.column width="48%"}
+**R**
+
+```{r}
+test_pred <- test |>
+  bind_cols(predict(wf_fit,
+                    new_data = test))
+
+rmse(test_pred, truth = egfr_12m,
+     estimate = .pred)
+```
+:::
+::::::
+
+The error is about 21–22. Predicting the average eGFR for everyone gives
+about 23, so this model is only a little better. That is your starting
+point.
+
+**External validation: predict the new hospital and save the file for the
+leaderboard**
+
+:::::: columns
+::: {.column width="48%"}
+**Python**
+
+```{python}
+new_hospital = pd.read_csv(
+    "data/new_hospital.csv")
+
+submission = pd.DataFrame({
+    "patient_id":
+        new_hospital["patient_id"],
+    "egfr_12m": pipe.predict(
+        new_hospital[predictors]),
+})
+submission.to_csv("submission.csv",
+                  index=False)
+```
+:::
+
+::: {.column width="4%"}
+:::
+
+::: {.column width="48%"}
+**R**
+
+```{r}
+new_hospital <- read_csv(
+  "data/new_hospital.csv")
+
+submission <- new_hospital |>
+  select(patient_id) |>
+  bind_cols(predict(wf_fit,
+    new_data = new_hospital)) |>
+  rename(egfr_12m = .pred)
+
+write_csv(submission,
+          "submission.csv")
+```
+:::
+::::::
+
+Upload `submission.csv` to the leaderboard app with your team code. This
+model scores about 22.5 on the new hospital.
+
+::: {.callout-note appearance="simple"}
+## What is learnt, and what is only applied
+`fit` learns everything (the model's coefficients, and later any
+preprocessing such as the median used to fill gaps) from the **training
+patients only**. `predict` applies what was learnt to the test patients
+and to the new hospital, and learns nothing new. This is why the new
+hospital must go through exactly the same pipeline.
+:::
+
+## Part 2 — Extras: what to change
+
+Each extra changes one piece of the pipeline above. The four steps stay
+the same.
+
+### Extra 1 — Preprocessing: this is where steps go
+
+Preprocessing steps go **inside** the pipeline (Python) or **in a recipe**
+added to the workflow (R), so they are learnt from the training patients
+only. As an example we add urine ACR, which has missing values (filled
+with the median) and is very skewed (log transformed).
+
+:::::: columns
+::: {.column width="48%"}
+**Python**
+
+```{python}
+from sklearn.compose import (
+    ColumnTransformer)
+from sklearn.impute import (
+    SimpleImputer)
+from sklearn.preprocessing import (
+    FunctionTransformer)
+
+predictors = ["diabetes",
+              "ras_blocker",
+              "nsaid_count",
+              "acr_mg_mmol"]
+X_train, X_test, y_train, y_test = (
+    train_test_split(
+        cohort[predictors],
+        cohort["egfr_12m"],
+        test_size=0.2,
+        random_state=42))
+
+# NEW: the preprocessing steps
+preprocess = ColumnTransformer([
+    ("acr", Pipeline([
+        ("impute", SimpleImputer(
+            strategy="median")),
+        ("log", FunctionTransformer(
+            np.log)),
+    ]), ["acr_mg_mmol"]),
+], remainder="passthrough")
+
+# NEW: preprocessing goes before
+# the model
+pipe = Pipeline([
+    ("preprocess", preprocess),
+    ("model", LinearRegression()),
+])
+
+pipe.fit(X_train, y_train)
+root_mean_squared_error(
+    y_test, pipe.predict(X_test))
+```
+:::
+
+::: {.column width="4%"}
+:::
+
+::: {.column width="48%"}
+**R**
+
+```{r}
+# NEW: a recipe replaces the formula
+rec <- recipe(
+  egfr_12m ~ diabetes +
+    ras_blocker + nsaid_count +
+    acr_mg_mmol,
+  data = train) |>
+  step_impute_median(acr_mg_mmol) |>
+  step_log(acr_mg_mmol)
+
+wf <- workflow() |>
+  add_recipe(rec) |>      # NEW
+  add_model(linear_reg())
+
+wf_fit <- fit(wf, data = train)
+
+test |>
+  bind_cols(predict(wf_fit,
+                    new_data = test)) |>
+  rmse(truth = egfr_12m,
+       estimate = .pred)
+```
+:::
+::::::
+
+One new column, handled properly, brings the error down from about 21–22
+to about 19. Other steps you may need, all added the same way:
+
+| What | Python (inside the pipeline) | R (in the recipe) |
+|---|---|---|
+| Fill missing values | `SimpleImputer()` | `step_impute_median()`, `step_impute_mode()` |
+| Turn categories into 0/1 columns | `OneHotEncoder()` | `step_dummy()` |
+| Put predictors on the same scale | `StandardScaler()` | `step_normalize()` |
+| Log a skewed variable | `FunctionTransformer(np.log)` | `step_log()` |
+| Make a new variable from others | `FunctionTransformer()` | `step_mutate()` |
+
+See Exercises 2.3 to 2.6.
+
+::: {.callout-important appearance="simple"}
+## Case study you must look into: creatinine
+Some fixes are not learnt from the data but correct the data itself:
+duplicate rows, impossible values, values coded as numbers, units. Make
+them to `kidney_cohort.csv` **before splitting**, and make **exactly the
+same changes** to `new_hospital.csv`.
+
+Creatinine is the blood test kidney function is calculated from. Look at
+it by unit:
+
+- Python: `cohort.groupby("creat_unit")["creat_1"].median()`
+- R: `cohort |> group_by(creat_unit) |> summarise(median(creat_1))`
+
+Why are the two groups so different? There are also two creatinine
+measurements per patient: use one, or both? And eGFR is calculated from
+creatinine, age and sex (Inker et al., 2021): could you build each
+patient's baseline eGFR and use it as a predictor?
+:::
+
+### Extra 2 — A different model: change one line
+
+Swap the model and keep everything else.
+
+:::::: columns
+::: {.column width="48%"}
+**Python**
+
+```{python}
+from sklearn.ensemble import (
+    RandomForestRegressor)
+
+pipe = Pipeline([
+    ("preprocess", preprocess),
+    ("model", RandomForestRegressor(
+        random_state=42)),   # NEW
+])
+
+pipe.fit(X_train, y_train)
+root_mean_squared_error(
+    y_test, pipe.predict(X_test))
+```
+:::
+
+::: {.column width="4%"}
+:::
+
+::: {.column width="48%"}
+**R**
+
+```{r}
+wf <- workflow() |>
+  add_recipe(rec) |>
+  add_model(rand_forest(
+    mode = "regression"))   # NEW
+
+wf_fit <- fit(wf, data = train)
+
+test |>
+  bind_cols(predict(wf_fit,
+                    new_data = test)) |>
+  rmse(truth = egfr_12m,
+       estimate = .pred)
+```
+:::
+::::::
+
+A more flexible model is not automatically better: with its default
+settings the forest may do no better than the linear model. That is what
+tuning is for.
+
+### Extra 3 — Hyperparameter tuning: what changes
+
+Three things change: mark the settings to tune, give a set of values to
+try, and let cross-validation choose. The final model is then fitted on
+all the training patients with the best settings.
+
+:::::: columns
+::: {.column width="48%"}
+**Python**
+
+```{python}
+from sklearn.model_selection import (
+    GridSearchCV)
+
+pipe = Pipeline([
+    ("preprocess", preprocess),
+    ("model", RandomForestRegressor(
+        n_estimators=300,
+        random_state=42)),
+])
+
+# NEW: the values to try
+grid = {
+  "model__max_features": [1, 2, 3, 4],
+  "model__min_samples_leaf": [5, 20, 50],
+}
+
+# NEW: 5-fold cross-validation
+search = GridSearchCV(
+    pipe, grid, cv=5,
+    scoring="neg_root_mean_squared_error")
+search.fit(X_train, y_train)
+
+print(search.best_params_)
+print(-search.best_score_)  # CV RMSE
+
+# refitted on all training patients
+best = search.best_estimator_
+root_mean_squared_error(
+    y_test, best.predict(X_test))
+```
+:::
+
+::: {.column width="4%"}
+:::
+
+::: {.column width="48%"}
+**R**
+
+```{r}
+# NEW: tune() marks what to tune
+rf <- rand_forest(
+  mode = "regression",
+  mtry = tune(), min_n = tune(),
+  trees = 300)
+
+wf <- workflow() |>
+  add_recipe(rec) |>
+  add_model(rf)
+
+# NEW: 5-fold cross-validation
+set.seed(42)
+folds <- vfold_cv(train, v = 5)
+
+# NEW: the values to try
+grid <- expand_grid(
+  mtry = 1:4, min_n = c(5, 20, 50))
+
+res <- tune_grid(wf,
+  resamples = folds, grid = grid,
+  metrics = metric_set(rmse))
+show_best(res, metric = "rmse", n = 1)
+
+# NEW: refit with the best values
+best <- select_best(res,
+                    metric = "rmse")
+final_fit <- wf |>
+  finalize_workflow(best) |>
+  fit(data = train)
+
+test |>
+  bind_cols(predict(final_fit,
+                    new_data = test)) |>
+  rmse(truth = egfr_12m,
+       estimate = .pred)
+```
+:::
+::::::
+
+Report the values chosen and the cross-validation RMSE (mean and spread).
+For a lasso, tune the penalty in the same way (Exercise 5.2); for trees
+and forests see Exercises 5.3 and 5.4. Predict the new hospital with the
+**final, refitted** model (`best` in Python, `final_fit` in R).
+
+### Extra 4 — Understanding your model
+
+Which variables matter, and how do they relate to the outcome? Use the
+importance plots and partial dependence plots of Exercise 9.1, and the
+SHAP values of Exercise 9.2. Do the relationships agree with the papers
+in the assignment brief?
+
+## Before you upload: a checklist
+
+- The same changes and the same fitted pipeline are applied to
+  `new_hospital.csv`.
+- The file has 600 rows and two columns, `patient_id` and `egfr_12m`.
+- The predictions are eGFR values (roughly 5 to 120). If you transformed
+  `egfr_12m`, convert the predictions back first.
+- Only baseline information is used as predictors.
+- You can compare the leaderboard score with your cross-validation RMSE.
+  If they are far apart, ask why.
+
+::: {.callout-tip appearance="simple"}
+## Key points
+- Four steps: load, split, fit, predict. Then measure the error (RMSE).
+- `fit` learns from the training patients only; `predict` applies what
+  was learnt to new patients.
+- Preprocessing goes inside the pipeline (Python) or in a recipe (R).
+- A new model is a one-line change; tuning adds a grid of values and
+  cross-validation.
+- The new hospital goes through exactly the same steps as the cohort.
+:::
