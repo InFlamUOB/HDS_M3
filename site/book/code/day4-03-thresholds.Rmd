@@ -1,0 +1,279 @@
+---
+title: "Exercise 4.3 — The decision threshold"
+output: html_document
+---
+
+*HDS MSc · Module 3 · the R version of this exercise; the web page is at <https://inflamuob.github.io/HDS_M3/day4/day4-03-thresholds.html>.*
+
+*Open it in RStudio and run it a chunk at a time. Keep it in the folder that holds your `data` folder. Cells with `______` are blanks for you to fill in.*
+
+In Exercise 4.2 every threshold gave a different line, and 0.5, where both
+classes are equally likely, was only the default. Why would anyone move it?
+This exercise answers that question, back on one measurement, age.
+
+A logistic regression outputs a probability,
+
+$$\hat{p}(x) = P(Y = 1 \mid x),$$
+
+but a clinic needs a decision: offer this person treatment to prevent a heart
+attack or stroke, or not. To turn
+the probability into a predicted class we choose a **decision threshold**.
+Usually:
+
+- if $\hat{p}(x) \geq 0.5$, predict 1 (an event);
+- if $\hat{p}(x) < 0.5$, predict 0 (no event).
+
+But 0.5 is arbitrary. Changing the threshold changes how many true positives,
+false positives, true negatives and false negatives the model makes, and so
+which mistakes it makes.
+
+> **The plots are for looking at**
+>
+> The code for every plot is included, so that you can run it and see the figure. You are not expected to write it yourself.
+
+### Packages and data
+
+```{r}
+# Packages for this exercise. If one is missing, remove the # and run this line once:
+# install.packages(c("tidyverse", "tidymodels"))
+
+library(tidyverse)
+library(tidymodels)
+
+theme_set(theme_bw())          # white background for every plot
+options(pillar.sigfig = 4)     # show four significant figures in tables
+```
+
+The same 500 people and the same split as Exercise 4.1. We add a
+column `cvd_true`, the outcome coded 1 for `yes` and 0 for `no`, which
+makes the counting below easier to read.
+
+```{r}
+cvd <- read_csv("data/cvd_risk.csv") |>
+  mutate(cvd       = factor(cvd, levels = c("no", "yes")),
+         cvd_true = if_else(cvd == "yes", 1, 0))
+
+set.seed(42)
+split <- initial_split(cvd, prop = 0.8)
+train <- training(split)
+test  <- testing(split)
+```
+
+------------------------------------------------------------------------
+
+### Part 1 — From a probability to a predicted class
+
+Fit the age-only logistic regression from Exercise 4.1 on the training rows:
+
+```{r}
+log_fit <- logistic_reg(mode = "classification") |>
+  set_engine("glm") |>
+  fit(cvd ~ age, data = train)
+
+tidy(log_fit)
+```
+
+To make it easy to follow, predict the probability of an event for 15 people
+from the test set only: the patients in rows 41 to 55.
+
+```{r}
+patients15 <- test |>
+  slice(41:55)
+
+prediction_15 <- predict(log_fit, new_data = patients15, type = "prob") |>
+  rename(prob = .pred_yes) |>
+  select(prob) |>
+  bind_cols(patients15)
+
+prediction_15 |>
+  select(age, cvd_true, prob)
+```
+
+Now turn each probability into a predicted class at three thresholds: 0.3, 0.5
+and 0.7. A person is predicted to have an event (1) when their probability is
+at or above the threshold:
+
+```{r}
+prediction_15 <- prediction_15 |>
+  mutate(class_0.3 = if_else(prob >= 0.3, 1, 0),
+         class_0.5 = if_else(prob >= 0.5, 1, 0),
+         class_0.7 = if_else(prob >= 0.7, 1, 0))
+
+prediction_15 |>
+  select(age, cvd_true, prob, class_0.3, class_0.5, class_0.7)
+```
+
+> **Learning points**
+>
+> - A classifier gives a probability; a threshold turns it into a predicted class.
+> - The threshold is a choice, not part of the model. 0.5 is only a convention.
+> - Lowering the threshold predicts an event for more people; raising it, for fewer.
+
+------------------------------------------------------------------------
+
+### Part 2 — Confusion tables, sensitivity and specificity
+
+Each person ends up in one of four boxes, depending on what is true and what the
+model predicted:
+
+| | Predicted 1 (event) | Predicted 0 (no event) |
+|---|:-:|:-:|
+| **Truly 1** | True positive (**TP**) | False negative (**FN**): a case missed |
+| **Truly 0** | False positive (**FP**): a false alarm | True negative (**TN**) |
+
+This is the **confusion table**. **On paper first:** use the table of 15 people
+above to count TP, FP, FN and TN at the threshold 0.5. Then check with code.
+
+```{r}
+table(True = prediction_15$cvd_true, Predicted = prediction_15$class_0.5)
+```
+
+At 0.5 there are 6 true positives, 2 false positives, 2 false negatives and 5
+true negatives. Now count all four boxes for the three thresholds side by side.
+Two summaries of the table are used everywhere in medicine:
+
+$$\text{Sensitivity} = \frac{TP}{TP + FN} \qquad\qquad
+\text{Specificity} = \frac{TN}{TN + FP}$$
+
+- **Sensitivity**: of the people who really had an event, the proportion the
+  model catches.
+- **Specificity**: of the people who really do not, the proportion the model
+  correctly leaves alone.
+
+Complete the code so that it counts the false negatives and computes the
+specificity:
+
+```{r}
+# Replace every ______ below, then run this cell.
+threshold_compare <- prediction_15 |>
+  pivot_longer(c(class_0.3, class_0.5, class_0.7),
+               names_to = "threshold", values_to = "predicted") |>
+  group_by(threshold) |>
+  summarise(TP = sum(cvd_true == 1 & predicted == 1),
+            FP = sum(cvd_true == 0 & predicted == 1),
+            FN = sum(______),
+            TN = sum(cvd_true == 0 & predicted == 0)) |>
+  mutate(sensitivity = TP / (TP + FN),
+         specificity = ______)
+
+threshold_compare
+```
+
+> **Stuck?**
+>
+> A false negative is a person who truly had an event (`cvd_true == 1`) but
+> was predicted not to (`predicted == 0`). Specificity uses TN and FP, in the
+> same way as sensitivity uses TP and FN.
+
+Changing the threshold changes the kind of mistakes the model makes. A **low**
+threshold catches more of the people who had an event (higher sensitivity) at the
+price of more false alarms. A **high** threshold raises fewer false alarms
+(higher specificity) but misses more cases. At 0.7 this model misses six of the
+eight people who had an event.
+
+> **Learning points**
+>
+> - The confusion table counts true positives, false positives, false negatives and true negatives.
+> - Sensitivity = TP / (TP + FN); specificity = TN / (TN + FP).
+> - Lowering the threshold raises sensitivity and lowers specificity, and the other way round.
+
+------------------------------------------------------------------------
+
+### Part 3 — The packaged version, on all 100 test patients
+
+Fifteen people are enough to count by hand, not to judge a model. Whenever you
+report a classification model you will build a confusion table, and packages
+already do it for you. In tidymodels it is `conf_mat()` from **yardstick**. It
+needs the truth and the predicted class as factors with the same levels:
+
+```{r}
+test_preds <- predict(log_fit, new_data = test, type = "prob") |>
+  bind_cols(test) |>
+  mutate(predicted_0.5 = factor(if_else(.pred_yes >= 0.5, "yes", "no"),
+                                levels = c("no", "yes")))
+
+cm <- test_preds |>
+  conf_mat(truth = cvd, estimate = predicted_0.5)
+
+cm
+```
+
+```{r}
+autoplot(cm, type = "heatmap")
+```
+
+> **Rows and columns are the other way round in Python**
+>
+> `conf_mat()` puts the **prediction** in the rows and the **truth** in the
+> columns. scikit-learn's `confusion_matrix()` does the opposite. The numbers are
+> the same; read the labels before you read the table.
+
+At 0.5 the model finds 21 of the 38 people who had an event (sensitivity
+0.553) and correctly leaves alone 51 of the 62 without (specificity 0.823). For
+prevention, missing almost half of the people who go on to have a heart attack or
+stroke is a poor result.
+
+**Why move the threshold?** The two mistakes are not equally bad. A false
+negative is a person who was not offered treatment and then had a heart attack
+or stroke. A false positive is a person offered a tablet and a review
+appointment they did not need. A clinic that wants to miss fewer cases lowers
+the threshold. Compare three thresholds on all 100 test patients, with the same
+steps as for the 15 people. First, the predicted class at each threshold, as in
+Part 1:
+
+```{r}
+test_preds <- test_preds |>
+  mutate(class_0.3 = if_else(.pred_yes >= 0.3, 1, 0),
+         class_0.5 = if_else(.pred_yes >= 0.5, 1, 0),
+         class_0.7 = if_else(.pred_yes >= 0.7, 1, 0))
+```
+
+Then count the four boxes for each threshold, as in Part 2:
+
+```{r}
+all_compare <- test_preds |>
+  pivot_longer(c(class_0.3, class_0.5, class_0.7),
+               names_to = "threshold", values_to = "predicted") |>
+  group_by(threshold) |>
+  summarise(TP = sum(cvd_true == 1 & predicted == 1),
+            FP = sum(cvd_true == 0 & predicted == 1),
+            FN = sum(cvd_true == 1 & predicted == 0),
+            TN = sum(cvd_true == 0 & predicted == 0))
+
+all_compare
+```
+
+Finally, the sensitivity and specificity of each threshold:
+
+```{r}
+all_compare |>
+  mutate(sensitivity = TP / (TP + FN),
+         specificity = TN / (TN + FP))
+```
+
+At 0.3 the model finds 32 of the 38 people who had an event (sensitivity
+0.842) but leaves alone only 36 of the 62 without (specificity 0.581). At 0.7
+it leaves alone all 62 (specificity 1.000) but finds only 5 of the 38
+(sensitivity 0.132). Lowering the threshold buys sensitivity with specificity;
+raising it does the opposite. No threshold is best for every purpose: which
+mistake matters more depends on the decision, and that is a clinical choice,
+not a statistical one.
+
+**Question!** Would you move the threshold up or down for a cheap, safe blood
+test that only decides who gets a second, more accurate test? And for starting
+a treatment with serious side effects?
+
+> **Learning points**
+>
+> - Packages build the confusion table for you: `conf_mat()` in R, `confusion_matrix()` in Python. Check which way round the rows and columns are.
+> - Lowering the threshold raises sensitivity and lowers specificity; raising it does the opposite. Which mistake matters more is a clinical decision, not a statistical one.
+> - Report the threshold together with sensitivity and specificity: a threshold on its own says nothing.
+
+## Stretch
+
+> **Stretch — choose the threshold honestly**
+>
+> A clinic wants to find at least 90% of the people who will have an event. Find
+> the highest threshold, in steps of 0.05, that reaches a sensitivity of 0.9 on
+> the **training** rows. Then apply it once to the test patients: what
+> sensitivity and specificity do you get there? Why is this the honest way round?

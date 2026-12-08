@@ -1,0 +1,236 @@
+---
+title: "Exercise 9.1 — Global understanding: which variables matter, and how?"
+output: html_document
+---
+
+*HDS MSc · Module 3 · the R version of this exercise; the web page is at <https://inflamuob.github.io/HDS_M3/day9/day6-01-importance.html>.*
+
+*Open it in RStudio and run it a chunk at a time. Keep it in the folder that holds your `data` folder. Cells with `______` are blanks for you to fill in.*
+
+Day 5 ended with a random forest that predicts diabetes well but cannot be
+read like a tree or a logistic regression. This exercise looks at the model as
+a whole (**global** methods); Exercise 9.2 looks at one patient at a time
+(**local** methods).
+
+The first question everyone asks is: **which variables does the model rely
+on?** There are two kinds of answer.
+
+- **Model-specific** methods read the importance from inside the model, so
+  each kind of model has its own. A linear or logistic regression has its
+  coefficients; a tree or a forest records how much each variable improved its
+  splits. They are quick, but they only work for that kind of model.
+- **Model-agnostic** methods only need the model's predictions, so they work
+  the same way for any model: a forest, a logistic regression or a neural
+  network.
+
+The second question is **how**: does the risk go up or down as a variable
+changes, steadily or in steps? A **partial dependence plot** answers it.
+
+You do not have to code any of these yourself: **vip** and **pdp** in R, and
+**scikit-learn** in Python, do them for you.
+
+> **The plots are for looking at**
+>
+> The code for every plot is included, so that you can run it and see the figure. You are not expected to write it yourself.
+
+### Packages and data
+
+```{r}
+# Packages for this exercise. If one is missing, remove the # and run these lines once:
+# install.packages(c("tidyverse", "tidymodels", "ranger", "pdp"))
+# install.packages("vip", repos = c("https://bgreenwell.r-universe.dev", "https://cloud.r-project.org"))
+
+library(tidyverse)
+library(tidymodels)
+library(vip)                   # variable importance
+library(pdp)                   # partial dependence plots
+
+theme_set(theme_bw())          # white background for every plot
+options(pillar.sigfig = 3)     # show three significant figures in tables
+```
+
+### The model
+
+The same 750 people and five predictors as Day 5: number of pregnancies,
+glucose, BMI (`mass`), the diabetes pedigree function and age.
+[`data/diabetes_noise.csv`](data/diabetes_noise.csv) has one more column,
+`noise`: random numbers unrelated to anything. It is a **control**: its true
+importance is zero, so a good importance measure should put it at the bottom.
+As always, 80% of the people are used for training and 20% are held back as
+the test set.
+
+```{r}
+diabetes <- read_csv("data/diabetes_noise.csv") |>
+  select(pregnant, glucose, mass, pedigree, age, noise, diabetes) |>
+  mutate(diabetes = factor(diabetes, levels = c("neg", "pos")))
+
+set.seed(42)
+split <- initial_split(diabetes, prop = 0.8)
+train <- training(split)
+test  <- testing(split)
+```
+
+A random forest of 500 trees, as on Day 5, using all six predictors.
+`importance = "impurity"` asks ranger to keep a record of how much each
+variable helped while it grows the trees; Part 1 reads it.
+
+```{r}
+rf_spec <- rand_forest(trees = 500) |>
+  set_engine("ranger", importance = "impurity") |>
+  set_mode("classification")
+
+set.seed(1)
+rf_fit <- rf_spec |> fit(diabetes ~ ., data = train)
+
+test_preds <- test |>
+  bind_cols(predict(rf_fit, new_data = test, type = "prob"),
+            predict(rf_fit, new_data = test))
+
+roc_auc(test_preds, truth = diabetes, .pred_pos, event_level = "second")
+```
+
+The test AUC is 0.760. Python grows different random trees, so its numbers
+differ slightly.
+
+------------------------------------------------------------------------
+
+### Part 1 — Model-specific: impurity importance
+
+**Impurity importance** adds up, for each variable, how much purer its splits
+made the training rows, over all the trees. ranger works it out while it grows
+the forest, so it costs nothing extra. It exists only because the model is
+made of trees: it is model-specific. `vip()` draws it:
+
+```{r}
+rf_fit |> vip()
+```
+
+Glucose comes first by a long way, then BMI and age. Then comes `noise`:
+ahead of the pedigree function and pregnancies. By this measure, random
+numbers are a respectable predictor.
+
+The reason: deep trees always find *some* split on a column with many
+different values that tidies up a few training rows. Impurity importance
+counts that, because it is measured on the training rows.
+
+------------------------------------------------------------------------
+
+### Part 2 — Model-agnostic: permutation importance
+
+**Permutation importance** asks a different question: *how much worse does
+the model predict new people if one variable is scrambled?* Shuffle one column
+so its values land on the wrong people, predict again, and measure how much
+the AUC drops. The model is not refitted and its insides are never used, only
+its predictions, so the same code works for any model.
+
+`vi()` does it with `method = "permute"`. One shuffle is one random draw, so
+`nsim = 20` shuffles each variable 20 times and averages the drops. vip also
+needs to be told how to get the predicted probability of diabetes from the
+model. This small helper does that; it is written for you, just run it.
+
+```{r}
+# Returns the predicted probability of diabetes. vip calls it after every shuffle.
+prob_diabetes <- function(object, newdata) {
+  predict(object, new_data = newdata, type = "prob")$.pred_pos
+}
+```
+
+Which rows should be shuffled: the training rows or the test rows? Fill in
+the blank.
+
+```{r}
+# Replace every ______ below, then run this cell.
+set.seed(1)
+perm <- vi(rf_fit,
+           method = "permute",           # permutation importance
+           train = ______,               # the rows to shuffle and predict (vip calls them "train")
+           target = "diabetes",
+           metric = "roc_auc",
+           event_level = "second",       # "pos" is the second level
+           nsim = 20,                    # shuffles per variable
+           pred_wrapper = prob_diabetes)
+perm
+```
+
+> **Stuck?**
+>
+> Permutation importance asks how well the model predicts people it has not
+> seen. Which data frame holds them? The argument is called `train`, but it
+> simply means "the rows to use".
+
+```{r}
+perm |>
+  ggplot(aes(x = Importance, y = reorder(Variable, Importance))) +
+  geom_col(fill = "coral") +
+  geom_errorbar(aes(xmin = Importance - StDev, xmax = Importance + StDev),
+                width = 0.3, orientation = "y") +
+  geom_vline(xintercept = 0) +
+  labs(x = "Mean drop in test AUC when the variable is shuffled (± 1 SD)",
+       y = NULL, title = "Random forest: permutation importance")
+```
+
+Permutation importance is measured on new people, so the noise column gets
+nothing. A variable that does not clearly beat `noise` should not be called
+important.
+
+------------------------------------------------------------------------
+
+### Part 3 — How does the prediction change? Partial dependence
+
+An importance says *how much* a variable matters, not *how*. A **partial
+dependence plot** (PDP) shows how the model's average prediction changes as
+one variable changes: set every test patient's glucose to 60, predict and
+average; then to a little more, and so on up to the highest glucose. Like
+permutation importance, it needs only the predictions: it is global and
+model-agnostic.
+
+`partial()` from **pdp** computes it. It works on the ranger forest inside the
+tidymodels fit, which `extract_fit_engine()` takes out.
+
+```{r}
+pd_glucose <- partial(extract_fit_engine(rf_fit),     # the ranger forest inside the fit
+                      pred.var = "glucose",            # the variable to vary
+                      train = test |> select(-diabetes),   # the patients to average over
+                      prob = TRUE,
+                      which.class = 2)                 # probability of "pos", the second level
+```
+
+```{r}
+#| fig-height: 3.2
+pd_glucose |>
+  ggplot(aes(x = glucose, y = yhat)) +
+  geom_line(colour = "steelblue", linewidth = 1.2) +
+  labs(x = "Glucose (mg/dL)", y = "Average predicted probability",
+       title = "Partial dependence on glucose")
+```
+
+Below a glucose of about 100 the average predicted risk stays between 0.17
+and 0.24. It climbs to about 0.41 at 140, then rises steeply to about 0.66 by 160 and stays
+there. The steps come from the forest's splits.
+
+**Your turn.** Draw the partial dependence plot for age and describe it in
+words.
+
+```{r}
+# Replace every ______ below, then run this cell.
+pd_age <- partial(extract_fit_engine(rf_fit),
+                  pred.var = "______",
+                  train = test |> select(-diabetes),
+                  prob = TRUE,
+                  which.class = 2)
+
+pd_age |>
+  ggplot(aes(x = age, y = yhat)) +
+  geom_line(colour = "steelblue", linewidth = 1.2)
+```
+
+> **Stuck?**
+>
+> Only `pred.var` changes: give the name of the variable as a string, in quotes.
+
+> **Key points**
+>
+> - Model-specific importance is read from inside the model, so each kind of model has its own: coefficients for a regression, impurity for trees and forests.
+> - Impurity importance is free, but it is computed on the training rows and is biased: it ranked pure noise above two real variables.
+> - Model-agnostic importance needs only the predictions, so it works for any model. Permutation importance, the drop in test AUC when one column is shuffled, put the noise at zero.
+> - A partial dependence plot shows *how* the average prediction changes with one variable.

@@ -302,6 +302,97 @@ def build_home():
              if hidden else ""))
 
 
+# ---------------------------------------------------------- the whole booklet
+
+def all_chapters():
+    """Every chapter in _quarto.yml, in book order (commented lines skipped)."""
+    out = []
+    for line in (ROOT / "_quarto.yml").read_text().splitlines():
+        s = line.strip()
+        if s.startswith("#"):
+            continue
+        m = re.match(r"-\s+(day\S+\.qmd)$", s)
+        if m:
+            out.append(m.group(1))
+    return out
+
+
+BOOK_ANSWERS_TEXT = """## Worked answers
+
+This is the complete booklet, with the worked answer to each task shown
+after it. The group assignment is the last part."""
+
+
+def build_book():
+    """The complete booklet, every day with its worked answers, as one site."""
+    work = ROOT / "dist" / "book"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+
+    master = (ROOT / "_quarto.yml").read_text()
+    master = re.sub(r"^show-solutions:.*$", "show-solutions: true", master, flags=re.M)
+    master = master.replace("    - hds-m3-data.zip\n", "    - hds-m3-data.zip\n    - images/\n", 1) \
+        if "images/" not in master else master
+    # Equations numbered (1), (2) … within each page, not by the chapter's
+    # position in the whole book, which would give (13.1) on a Day 3 page.
+    master += "\ncrossref:\n  chapters: false\n"
+    (work / "_quarto.yml").write_text(
+        "# Written by scripts/make_day_site.py --book. Do not edit.\n" + master)
+
+    index = (ROOT / "index.qmd").read_text()
+    index = re.sub(r"## Worked answers\n.*?(?=\n## )", BOOK_ANSWERS_TEXT + "\n",
+                   index, count=1, flags=re.S)
+    (work / "index.qmd").write_text(index)
+
+    chapters = all_chapters()
+    texts = [index]
+    for name in chapters:
+        text = (ROOT / name).read_text()
+        texts.append(text)
+        head = re.match(r"\A---\n.*?\n---\n", text, flags=re.S)
+        if head:
+            fixed = re.sub(r"^show-solutions:.*$", "show-solutions: true",
+                           head.group(0), flags=re.M)
+            text = fixed + text[head.end():]
+        (work / name).write_text(text)
+    for shared in ("_common.qmd", "theme.scss", "references.bib", "hds-m3-data.zip"):
+        shutil.copy2(ROOT / shared, work / shared)
+
+    (work / "data").mkdir()
+    for f in data_files(texts):
+        shutil.copy2(ROOT / f, work / f)
+    for img in sorted({m for t in texts for m in re.findall(r"\]\((images/[\w./-]+)\)", t)}):
+        (work / img).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / img, work / img)
+
+    # The notebooks with the answers filled in; a chapter that has none (the
+    # assignment starter) keeps its plain notebooks.
+    (work / "code").mkdir()
+    for name in chapters:
+        has_answers = "show-solutions" in (ROOT / name).read_text()
+        for ext in (".Rmd", ".ipynb"):
+            for sfx in ("-solutions", "") if has_answers else ("",):
+                src = ROOT / "code" / (name[:-4] + sfx + ext)
+                if src.exists():
+                    shutil.copy2(src, work / "code" / src.name)
+
+    print("rendering the whole booklet (%d chapters) …" % len(chapters), flush=True)
+    r = subprocess.run([QUARTO, "render", "--to", "html"], cwd=work,
+                       capture_output=True, text=True)
+    if r.returncode:
+        sys.exit((r.stdout + r.stderr)[-3000:])
+    book = work / "_book"
+    leaks = [pg.name for pg in book.glob("*.html")
+             if re.search(r"Expected values|Common failures|Plenary\.",
+                          pg.read_text(errors="replace"))]
+    if leaks:
+        sys.exit("NOT PUBLISHABLE, instructor notes on: " + ", ".join(leaks))
+    print("  %s: %d pages, WITH worked answers"
+          % (book.relative_to(ROOT), len(list(book.glob("*.html")))))
+    return book
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--day", type=int)
@@ -313,6 +404,9 @@ def main():
                     help="with --publish: put the day online but leave it off the homepage")
     ap.add_argument("--unpublish", type=int, metavar="DAY")
     ap.add_argument("--home", action="store_true")
+    ap.add_argument("--book", action="store_true",
+                    help="build the complete booklet, all days with answers; "
+                         "with --publish it goes to site/book/")
     args = ap.parse_args()
 
     if args.unpublish:
@@ -324,6 +418,18 @@ def main():
         return
     if args.home:
         build_home()
+        return
+    if args.book:
+        book = build_book()
+        if args.publish:
+            target = SITE / "book"
+            if target.exists():
+                shutil.rmtree(target)
+            shutil.copytree(book, target)
+            (target / "answers-released").write_text(
+                "The complete booklet, released with its worked answers shown.\n")
+            print("  published to %s\n\nCommit site/ and push: that is what "
+                  "puts it online." % target.relative_to(ROOT))
         return
     if not args.day:
         ap.error("give --day N, --unpublish N or --home")

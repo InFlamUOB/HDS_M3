@@ -455,7 +455,10 @@ def build(path, test=False, solutions=False):
 def all_files(path):
     """Student and solution notebooks for one chapter."""
     files = build(path)
-    files.update(build(path, solutions=True))
+    # A chapter with no worked answers (the assignment starter) gets no
+    # "-solutions" notebook: it would only repeat the student one.
+    if "show-solutions" in path.read_text():
+        files.update(build(path, solutions=True))
     return files
 
 

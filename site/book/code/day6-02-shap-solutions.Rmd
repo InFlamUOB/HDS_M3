@@ -1,0 +1,338 @@
+---
+title: "Exercise 9.2 — Local understanding: one patient at a time (with solutions)"
+output: html_document
+---
+
+*HDS MSc · Module 3 · the R version of this exercise; the web page is at <https://inflamuob.github.io/HDS_M3/day9/day6-02-shap.html>.*
+
+*Open it in RStudio and run it a chunk at a time. Keep it in the folder that holds your `data` folder. This version has the worked answers filled in.*
+
+Exercise 9.1 looked at the forest as a whole: **global** methods. This
+exercise looks at one patient at a time: **local** methods. Two of them:
+
+- **ICE curves** (individual conditional expectation): the partial dependence
+  plot of Exercise 9.1, drawn for each patient separately.
+- **SHAP values**: how much each variable moved one patient's predicted
+  probability up or down from the average prediction. Put together for all
+  patients, they also give a global picture.
+
+> **The plots are for looking at**
+>
+> The code for every plot is included, so that you can run it and see the figure. You are not expected to write it yourself.
+
+### Packages and data
+
+```{r}
+# Packages for this exercise. If one is missing, remove the # and run this line once:
+# install.packages(c("tidyverse", "tidymodels", "ranger", "pdp", "kernelshap"))
+
+library(tidyverse)
+library(tidymodels)
+library(pdp)                   # partial dependence and ICE curves
+library(kernelshap)            # computes SHAP values for any model
+
+theme_set(theme_bw())          # white background for every plot
+options(pillar.sigfig = 3)     # show three significant figures in tables
+```
+
+### The model
+
+The same people and five predictors as Exercise 9.1, without the noise column
+([`data/diabetes_clean.csv`](data/diabetes_clean.csv)).
+
+```{r}
+diabetes <- read_csv("data/diabetes_clean.csv") |>
+  select(pregnant, glucose, mass, pedigree, age, diabetes) |>
+  mutate(diabetes = factor(diabetes, levels = c("neg", "pos")))
+```
+
+As always, 80% of the people are used for training and 20% are held back as
+the test set.
+
+```{r}
+set.seed(42)
+split <- initial_split(diabetes, prop = 0.8)
+train <- training(split)
+test  <- testing(split)
+```
+
+The same random forest as Exercise 9.1, on these five predictors.
+
+```{r}
+rf_spec <- rand_forest(trees = 500) |>
+  set_engine("ranger", importance = "impurity") |>
+  set_mode("classification")
+
+set.seed(1)
+rf_fit <- rf_spec |> fit(diabetes ~ ., data = train)
+
+test_preds <- test |>
+  bind_cols(predict(rf_fit, new_data = test, type = "prob"),
+            predict(rf_fit, new_data = test))
+
+roc_auc(test_preds, truth = diabetes, .pred_pos, event_level = "second")
+```
+
+The forest reaches a test AUC of 0.753.
+
+------------------------------------------------------------------------
+
+### Part 1 — ICE curves: one line per patient
+
+For one patient, set her glucose to 57, then a little higher, and so on up to
+194, keep everything else about her as it is, and predict each time. The curve
+you get is her **ICE curve**. `partial()` from **pdp**, with `ice = TRUE`,
+draws one for every test patient. Their average is the partial dependence plot
+of Exercise 9.1.
+
+```{r}
+ice_glucose <- partial(extract_fit_engine(rf_fit),
+                       pred.var = "glucose",
+                       train = test |> select(-diabetes),
+                       prob = TRUE,
+                       which.class = 2,
+                       ice = TRUE)                     # one curve per patient
+```
+
+```{r}
+#| fig-height: 3.5
+ice_glucose |>
+  ggplot(aes(x = glucose, y = yhat)) +
+  geom_line(aes(group = yhat.id), colour = "grey60", alpha = 0.4) +
+  stat_summary(fun = mean, geom = "line", colour = "steelblue", linewidth = 1.2) +
+  labs(x = "Glucose (mg/dL)", y = "Predicted probability of diabetes",
+       title = "ICE curves (grey) and their average, the PDP (blue)")
+```
+
+**Question!** Do all the grey curves have the same shape?
+
+Every curve ends higher than it starts, but they start at different heights
+(from 0.07 to 0.47) and rise by very different amounts (from 0.15 to 0.75).
+How much glucose matters depends on a patient's other values. The average
+curve, the PDP, hides that.
+
+------------------------------------------------------------------------
+
+### Part 2 — One patient: SHAP values and the waterfall
+
+Start from the **baseline**: the average prediction. A patient's SHAP values
+share out the gap between the baseline and that patient's prediction, one
+piece per variable. A positive value pushes the risk **up**; a negative value
+pushes it **down**. Added together, they give the prediction exactly:
+
+**baseline + the SHAP values of all variables = the prediction.**
+
+**kernelshap** computes SHAP values for any model, including tidymodels fits
+and workflows: it is model-agnostic, like permutation importance in Exercise
+9.1. To see what a variable adds, it needs the model's prediction *without*
+that variable. A model cannot leave a variable out, so kernelshap fills it in
+with the values of other patients, the **background** (here, the training
+patients), and averages. We explain the 150 test patients. This takes about a
+minute.
+
+```{r}
+shap_rf <- kernelshap(rf_fit,
+                      X = test |> select(-diabetes),        # the patients to explain
+                      bg_X = train |> select(-diabetes),    # the background
+                      type = "prob", verbose = FALSE)
+
+shap_pos <- as.data.frame(shap_rf$S$.pred_pos)   # SHAP values for the probability of pos
+baseline <- shap_rf$baseline[2]                  # the average prediction of pos
+
+dim(shap_pos)                                    # one row per patient, one column per predictor
+baseline
+```
+
+The baseline is 0.364. Now check that it adds up for the first test patient.
+
+> **Stuck?**
+>
+> You want to add up the five SHAP values in `patient_shap`. The R function that
+> adds up a vector is `sum()`.
+
+> **Worked answer**
+
+```{r}
+patient_shap <- unlist(shap_pos[1, ])
+patient_shap
+
+baseline + sum(patient_shap)
+test_preds$.pred_pos[1]
+```
+
+> Both lines give 0.706. Glucose contributes by far the most (+0.364).
+
+Now the waterfall plot for the same patient:
+
+```{r}
+test_preds |>
+  slice(1) |>
+  select(pregnant, glucose, mass, pedigree, age, diabetes, .pred_pos)
+```
+
+She is 28, with no pregnancies, a BMI of 28.5 and a glucose of 194 mg/dL, and
+she does **not** have diabetes. The waterfall plot starts at the baseline at
+the bottom and adds one SHAP value at a time, up to her prediction at the top.
+
+```{r}
+#| fig-height: 3.5
+test_x <- test |> select(-diabetes)
+row_id <- 1                                    # the patient to draw
+
+data.frame(variable = names(shap_pos),
+           value = unlist(test_x[row_id, ]),
+           shap = unlist(shap_pos[row_id, ])) |>
+  arrange(abs(shap)) |>
+  mutate(label = factor(paste(variable, "=", value), levels = paste(variable, "=", value)),
+         end = baseline + cumsum(shap),
+         start = end - shap) |>
+  ggplot(aes(y = label)) +
+  geom_segment(aes(x = start, xend = end, yend = label, colour = shap > 0), linewidth = 7) +
+  geom_text(aes(x = pmax(start, end), label = sprintf("%+.3f", shap)), hjust = -0.15, size = 3.5) +
+  geom_vline(xintercept = baseline, linetype = "dashed") +
+  scale_colour_manual(values = c(`TRUE` = "firebrick", `FALSE` = "steelblue"), guide = "none") +
+  scale_x_continuous(expand = expansion(mult = c(0.03, 0.15))) +
+  labs(x = "Predicted probability of diabetes", y = NULL,
+       title = sprintf("Baseline %.3f (dashed line) to prediction %.3f",
+                       baseline, baseline + sum(shap_pos[row_id, ])))
+```
+
+Read in words: the average patient has a predicted risk of 0.364. Her very high
+glucose adds 0.364. Her other values change it by 0.033 or less. Her predicted
+risk is 0.706, so at a threshold of 0.5 she is a false positive. The
+explanation tells us what the model did, not whether it was right.
+
+**Your turn.** Draw the waterfall for the test patient the model thinks is at
+**highest** risk.
+
+> **Stuck?**
+>
+> `which.max()` returns the position of the largest value in a vector. The vector
+> you want is the predicted probability of `pos`. The plot code then draws
+> whichever patient `row_id` points to.
+
+> **Worked answer**
+
+```{r}
+row_id <- which.max(test_preds$.pred_pos)
+test_preds |> slice(row_id)
+
+data.frame(variable = names(shap_pos),
+           value = unlist(test_x[row_id, ]),
+           shap = unlist(shap_pos[row_id, ])) |>
+  arrange(abs(shap)) |>
+  mutate(label = factor(paste(variable, "=", value), levels = paste(variable, "=", value)),
+         end = baseline + cumsum(shap),
+         start = end - shap) |>
+  ggplot(aes(y = label)) +
+  geom_segment(aes(x = start, xend = end, yend = label, colour = shap > 0), linewidth = 7) +
+  geom_text(aes(x = pmax(start, end), label = sprintf("%+.3f", shap)), hjust = -0.15, size = 3.5) +
+  geom_vline(xintercept = baseline, linetype = "dashed") +
+  scale_colour_manual(values = c(`TRUE` = "firebrick", `FALSE` = "steelblue"), guide = "none") +
+  scale_x_continuous(expand = expansion(mult = c(0.03, 0.15))) +
+  labs(x = "Predicted probability of diabetes", y = NULL,
+       title = sprintf("Baseline %.3f (dashed line) to prediction %.3f",
+                       baseline, baseline + sum(shap_pos[row_id, ])))
+```
+
+> She is 27, with no pregnancies, a glucose of 181 and a BMI of 49.6, and a
+> predicted risk of 0.922. She does have diabetes. Every variable pushes her risk
+> up: glucose by 0.372, BMI by 0.093, and the other three by 0.041 or less.
+
+------------------------------------------------------------------------
+
+### Part 3 — All patients: the beeswarm
+
+We now have 150 × 5 SHAP values. The **mean absolute SHAP value** of a
+variable says how far, on average, it moves a patient's prediction, up or
+down. It is a variable importance, in units of probability.
+
+```{r}
+shap_pos |>
+  abs() |>
+  colMeans() |>
+  sort(decreasing = TRUE)
+```
+
+Glucose moves a prediction by 0.152 on average. The other four variables move
+it by between 0.027 and 0.059. Each SHAP value is local, but together they
+give a global ranking. It need not match the permutation importance of
+Exercise 9.1: SHAP measures how much the predictions move with a variable,
+not whether that variable helps to predict new patients.
+
+The **beeswarm** shows every patient. Each dot is one patient's SHAP value for
+one variable. The colour is the patient's value of that variable, from low to
+high.
+
+```{r}
+#| fig-height: 3.5
+shap_pos |>
+  mutate(patient = row_number()) |>
+  pivot_longer(-patient, names_to = "variable", values_to = "shap") |>
+  left_join(test_x |>
+              mutate(patient = row_number()) |>
+              pivot_longer(-patient, names_to = "variable", values_to = "value"),
+            by = c("patient", "variable")) |>
+  group_by(variable) |>
+  mutate(value_scaled = (value - min(value)) / (max(value) - min(value)),   # 0 = lowest, 1 = highest
+         importance = mean(abs(shap))) |>
+  ungroup() |>
+  ggplot(aes(x = shap, y = reorder(variable, importance), colour = value_scaled)) +
+  geom_vline(xintercept = 0, colour = "grey50") +
+  geom_jitter(height = 0.2, width = 0, size = 1.8, alpha = 0.8) +
+  scale_colour_viridis_c(option = "plasma", end = 0.9, breaks = c(0, 1),
+                         labels = c("Low", "High"), name = "Value of\nthe variable") +
+  labs(x = "SHAP value (push on the predicted probability)", y = NULL)
+```
+
+**Question!** In the glucose row, where are the patients with high glucose,
+and where are those with low glucose?
+
+High glucose sits on the right: it pushes the risk up, by as much as 0.444.
+Low glucose sits on the left and pushes it down, by as much as 0.356. The mean
+absolute SHAP gives only the size of each effect. The beeswarm also gives its
+direction, patient by patient.
+
+> **Extra: the same plots with shapviz**
+>
+> On your own computer you can also install **shapviz**, which draws these SHAP
+> plots in one line each. It needs system libraries that are not always present
+> on shared servers, which is why the plots above are drawn with ggplot. The
+> [shapviz tidymodels vignette](https://cran.r-project.org/web/packages/shapviz/vignettes/tidymodels.html)
+> shows more.
+>
+> ```r
+> # install.packages("shapviz")
+> library(shapviz)
+>
+> sv_pos <- shapviz(shap_rf)$.pred_pos              # SHAP values for the probability of pos
+>
+> sv_waterfall(sv_pos, row_id = 1)                  # the waterfall for the first test patient
+> sv_importance(sv_pos, kind = "beeswarm")          # the beeswarm for all test patients
+> ```
+>
+> This is what they look like for our forest: the same numbers as the ggplot
+> versions above.
+>
+> ![The shapviz waterfall for the first test patient](https://inflamuob.github.io/HDS_M3/day9/images/day9-shapviz-waterfall.png)
+>
+> ![The shapviz beeswarm for the 150 test patients](https://inflamuob.github.io/HDS_M3/day9/images/day9-shapviz-beeswarm.png)
+
+> **Key points**
+>
+> - An ICE curve shows how one patient's prediction changes with one variable. The PDP is their average, and it can hide patients who differ.
+> - A SHAP value is one variable's push on one patient's prediction, up or down from the baseline (the average prediction). Baseline + the SHAP values = the prediction, exactly.
+> - The waterfall plot explains one patient's prediction. It says what the model did, not whether the model was right.
+> - The beeswarm puts every patient's SHAP values together: the size and the direction of each effect.
+
+------------------------------------------------------------------------
+
+**Before you trust an explanation.** An explanation is only as good as the
+data and the model behind it. A **sensitivity analysis** repeats the
+evaluation and the explanations in subgroups of patients and on other samples,
+to check that the conclusions hold and do not come from biased or
+unrepresentative data.
+
+**To explore further.** The **DALEX** package, for R and Python, puts these
+explanations and many more behind one interface. The free book
+[*Explanatory Model Analysis*](https://ema.drwhy.ai) shows how to use it.

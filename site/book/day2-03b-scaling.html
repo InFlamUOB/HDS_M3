@@ -1,0 +1,1748 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Exercise 2.5 — Scaling, transformations and feature engineering – Statistical Machine Learning &amp; Data Analytics</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./day2-04a-pipeline.html" rel="next">
+<link href="./day2-03a-imputation.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-15634bcf2e68342d4ad2dfa704d543f6.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-68d006cd884444a66203cf37d1af94b0.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-sidebar docked quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day2-00-histograms-boxplots.html">Day 2 — EDA and Data Wrangling</a></li><li class="breadcrumb-item"><a href="./day2-03b-scaling.html"><span class="chapter-title">Exercise 2.5 — Scaling, transformations and feature engineering</span></a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation docked overflow-auto">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./">Statistical Machine Learning &amp; Data Analytics</a> 
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How to use this booklet</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true">
+ <span class="menu-text">Day 1 — Introduction</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day1-01a-PythonvsR.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 1.1 — Python vs R</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day1-02-first-pipeline.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 1.2 — Your first ML pipeline</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true">
+ <span class="menu-text">Day 2 — EDA and Data Wrangling</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day2-00-histograms-boxplots.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 2.1 — Histograms and boxplots</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day2-01-correlation-missingness.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 2.2 — Correlation and missingness</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day2-02-cleaning-encoding.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 2.3 — Exploring and cleaning messy patient data</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day2-03a-imputation.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 2.4 — Missing data and imputation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day2-03b-scaling.html" class="sidebar-item-text sidebar-link active"><span class="chapter-title">Exercise 2.5 — Scaling, transformations and feature engineering</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day2-04a-pipeline.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 2.6 — Understanding preprocessing pipelines</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true">
+ <span class="menu-text">Day 3 — Supervised Learning.Linear Regression</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day3-01-one-workflow.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 3.1 — One workflow, two models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day3-02-loss-functions.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 3.2 — Residuals and loss functions</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day3-02b-best-fit-line.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 3.3 — The best fit line</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day3-03-gradient-descent.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 3.4 — Gradient descent</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day3-04-ols.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Extra reading — Ordinary least squares, in closed form</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true">
+ <span class="menu-text">Day 4 — Supervised Learning.Logistic Regression</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day4-01-frameworks.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 4.1 — One workflow, two classifiers</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day4-02-decision-boundary.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 4.2 — The decision boundary</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day4-03-thresholds.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 4.3 — The decision threshold</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true">
+ <span class="menu-text">Day 5 — Supervised Learning.Regularization&amp;Trees</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day5-01-overfitting.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 5.1 — Overfitting and underfitting</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day5-02-regularisation.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 5.2 — Hyperparameters: choosing the lasso penalty</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day5-03-decision-trees.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 5.3 — Decision trees, overfitting and tuning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day5-04-random-forest.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 5.4 — Random forests</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day5-05-lasso-ridge-picture.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Reading — Lasso and ridge in a picture</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true">
+ <span class="menu-text">Day 9 — Explainable AI</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day6-01-importance.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 9.1 — Global understanding: which variables matter, and how?</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day6-02-shap.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 9.2 — Local understanding: one patient at a time</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="true">
+ <span class="menu-text">Day 10 — Group assignment</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-7" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day10-01-assignment-starter.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exercise 10.1 — The group assignment: your starter pipeline</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#overview" id="toc-overview" class="nav-link active" data-scroll-target="#overview">Overview</a></li>
+  <li><a href="#the-scenario" id="toc-the-scenario" class="nav-link" data-scroll-target="#the-scenario">The scenario</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day2-00-histograms-boxplots.html">Day 2 — EDA and Data Wrangling</a></li><li class="breadcrumb-item"><a href="./day2-03b-scaling.html"><span class="chapter-title">Exercise 2.5 — Scaling, transformations and feature engineering</span></a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title"><span id="sec-scaling" class="quarto-section-identifier"><span class="chapter-title">Exercise 2.5 — Scaling, transformations and feature engineering</span></span></h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<p><strong>Download this exercise with the solutions:</strong> <a href="code/day2-03b-scaling-solutions.Rmd" download="day2-03b-scaling-solutions.Rmd"><strong>R Markdown (.Rmd)</strong></a> or <a href="code/day2-03b-scaling-solutions.ipynb" download="day2-03b-scaling-solutions.ipynb"><strong>Jupyter (.ipynb)</strong></a>, the same notebooks with the worked answers filled in.</p>
+<section id="overview" class="level2">
+<h2 class="anchored" data-anchor-id="overview">Overview</h2>
+<p>In this exercise, you will explore different scaling methods, apply transformations to numerical variables, and create new features through feature engineering, all essential steps in preparing data for downstream data analysis.</p>
+</section>
+<section id="the-scenario" class="level2">
+<h2 class="anchored" data-anchor-id="the-scenario">The scenario</h2>
+<p>We are continuing with the hospital admissions data to predict length of stay. Its variables are measured in different units: age in years, blood pressure in mmHg and C-reactive protein (CRP) in mg/L.</p>
+<p>This is the same file as in Exercise 2.4. If you do not have it yet, <a href="data/hospital_admissions.csv" download="hospital_admissions.csv"><strong>download <code>hospital_admissions.csv</code></strong></a> into your <code>data</code> folder.</p>
+<p>CRP is a marker of inflammation. Most patients have relatively low values, but some have very high measurements. This exercise looks at how different scaling methods handle those values, how a transformation changes a distribution, and how to create a clinically useful feature.</p>
+<div class="tabset-margin-container"></div><div class="panel-tabset" data-group="language">
+<ul class="nav nav-tabs" role="tablist"><li class="nav-item" role="presentation"><a class="nav-link active" id="tabset-1-1-tab" data-bs-toggle="tab" data-bs-target="#tabset-1-1" role="tab" aria-controls="tabset-1-1" aria-selected="true" href="">R</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-1-2-tab" data-bs-toggle="tab" data-bs-target="#tabset-1-2" role="tab" aria-controls="tabset-1-2" aria-selected="false" href="">Python</a></li></ul>
+<div class="tab-content" data-group="language">
+<div id="tabset-1-1" class="tab-pane active" role="tabpanel" aria-labelledby="tabset-1-1-tab">
+<section id="scaling-three-different-approaches" class="level3">
+<h3 class="anchored" data-anchor-id="scaling-three-different-approaches">1. Scaling: three different approaches</h3>
+<p>Compare Min-Max, Standard and Robust scaling.</p>
+<p>Lets first recap:</p>
+<section id="minmax-scaling" class="level4">
+<h4 class="anchored" data-anchor-id="minmax-scaling">Min–Max scaling</h4>
+<p><span class="math display">\[
+x_{\text{scaled}} = \frac{x - x_{\min}}{x_{\max} - x_{\min}}
+\]</span></p>
+<p>Subtract the minimum and divide by the range. Values in the data used to fit the scaler fall between <strong>0 and 1</strong>.</p>
+</section>
+<section id="standard-scaling-z-score" class="level4">
+<h4 class="anchored" data-anchor-id="standard-scaling-z-score">Standard scaling (Z-score)</h4>
+<p><span class="math display">\[
+x_{\text{scaled}} = \frac{x - \bar{x}}{s}
+\]</span></p>
+<p>Here, <span class="math inline">\(\bar{x}\)</span> is the mean and <span class="math inline">\(s\)</span> is the standard deviation. The scaled variable has <strong>mean 0 and standard deviation 1</strong>.</p>
+</section>
+<section id="robust-scaling" class="level4">
+<h4 class="anchored" data-anchor-id="robust-scaling">Robust scaling</h4>
+<p><span class="math display">\[
+x_{\text{scaled}} =
+\frac{x - \operatorname{median}(x)}{\operatorname{IQR}(x)}
+\]</span></p>
+<p>Here, <span class="math inline">\(\operatorname{IQR}(x) = Q_{75} - Q_{25}\)</span> is the interquartile range: the difference between the 75th and 25th percentiles. The scaled variable has <strong>median 0 and IQR 1</strong>. This method is less sensitive to extreme values.</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Packages for this exercise. If one is missing, remove the # and run this line once:</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># install.packages(c("tidyverse"))</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(tidyverse)</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>hospital <span class="ot">&lt;-</span> <span class="fu">read_csv</span>(<span class="st">"data/hospital_admissions.csv"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+</section>
+<section id="from-a-calculation-to-a-function" class="level3">
+<h3 class="anchored" data-anchor-id="from-a-calculation-to-a-function">From a calculation to a function</h3>
+<p>To apply Min-Max scaling to CRP, we can write the calculation directly:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>hospital <span class="sc">|&gt;</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">CRP_scaled =</span> (CRP_mg_L <span class="sc">-</span> <span class="fu">min</span>(CRP_mg_L)) <span class="sc">/</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>      (<span class="fu">max</span>(CRP_mg_L) <span class="sc">-</span> <span class="fu">min</span>(CRP_mg_L))</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>  )</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt; # A tibble: 250 × 12
+#&gt;    patient_id admission_type   age height_cm weight_kg systolic_BP heart_rate
+#&gt;    &lt;chr&gt;      &lt;chr&gt;          &lt;dbl&gt;     &lt;dbl&gt;     &lt;dbl&gt;       &lt;dbl&gt;      &lt;dbl&gt;
+#&gt;  1 H001       Emergency         77       174      80.8         144         84
+#&gt;  2 H002       Elective          44       180      80.2         101         76
+#&gt;  3 H003       Elective          52       172      72.5         110         80
+#&gt;  4 H004       Emergency         56       173      66           153         88
+#&gt;  5 H005       Emergency         79       167      73.6         153         82
+#&gt;  6 H006       Elective          70       163      57.2         122         84
+#&gt;  7 H007       Emergency         54       159      93.8         139         74
+#&gt;  8 H008       Emergency         81       156      53.7         128         78
+#&gt;  9 H009       Elective          48       156      86.4         128         89
+#&gt; 10 H010       Elective          66       179      94.9         144         87
+#&gt; # ℹ 240 more rows
+#&gt; # ℹ 5 more variables: creatinine &lt;dbl&gt;, CRP_mg_L &lt;dbl&gt;, smoking_status &lt;chr&gt;,
+#&gt; #   length_of_stay &lt;dbl&gt;, CRP_scaled &lt;dbl&gt;</code></pre>
+</div>
+</div>
+<p>To reuse this calculation, we can give it a name by creating a <strong>function</strong>:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>minmax <span class="ot">&lt;-</span> <span class="cf">function</span>(x) {</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>  (x <span class="sc">-</span> <span class="fu">min</span>(x)) <span class="sc">/</span> (<span class="fu">max</span>(x) <span class="sc">-</span> <span class="fu">min</span>(x))</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p>A function <strong>takes an input, performs a calculation and returns the result</strong>. Here, <code>x</code> is a placeholder for the numerical column we want to scale. R automatically returns the result of the last calculation inside <code>{ }</code>.</p>
+<p>We can now call our function inside <code>mutate()</code>:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>hospital <span class="sc">|&gt;</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">CRP_scaled =</span> <span class="fu">minmax</span>(CRP_mg_L),</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">age_scaled =</span> <span class="fu">minmax</span>(age)</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>  )</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt; # A tibble: 250 × 13
+#&gt;    patient_id admission_type   age height_cm weight_kg systolic_BP heart_rate
+#&gt;    &lt;chr&gt;      &lt;chr&gt;          &lt;dbl&gt;     &lt;dbl&gt;     &lt;dbl&gt;       &lt;dbl&gt;      &lt;dbl&gt;
+#&gt;  1 H001       Emergency         77       174      80.8         144         84
+#&gt;  2 H002       Elective          44       180      80.2         101         76
+#&gt;  3 H003       Elective          52       172      72.5         110         80
+#&gt;  4 H004       Emergency         56       173      66           153         88
+#&gt;  5 H005       Emergency         79       167      73.6         153         82
+#&gt;  6 H006       Elective          70       163      57.2         122         84
+#&gt;  7 H007       Emergency         54       159      93.8         139         74
+#&gt;  8 H008       Emergency         81       156      53.7         128         78
+#&gt;  9 H009       Elective          48       156      86.4         128         89
+#&gt; 10 H010       Elective          66       179      94.9         144         87
+#&gt; # ℹ 240 more rows
+#&gt; # ℹ 6 more variables: creatinine &lt;dbl&gt;, CRP_mg_L &lt;dbl&gt;, smoking_status &lt;chr&gt;,
+#&gt; #   length_of_stay &lt;dbl&gt;, CRP_scaled &lt;dbl&gt;, age_scaled &lt;dbl&gt;</code></pre>
+</div>
+</div>
+<p>Each column takes the place of <code>x</code>. We write the calculation once and reuse it for different variables.</p>
+<p>Lets build the remaining two function of the three scaling methods and apply them to CRP.</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>standard <span class="ot">&lt;-</span> <span class="cf">function</span>(x) {</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>  (x <span class="sc">-</span> <span class="fu">mean</span>(x, <span class="at">na.rm =</span> <span class="cn">TRUE</span>)) <span class="sc">/</span> <span class="fu">sd</span>(x, <span class="at">na.rm =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>robust <span class="ot">&lt;-</span> <span class="cf">function</span>(x) {</span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>  (x <span class="sc">-</span> <span class="fu">median</span>(x, <span class="at">na.rm =</span> <span class="cn">TRUE</span>)) <span class="sc">/</span> <span class="fu">IQR</span>(x, <span class="at">na.rm =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p>Here, <code>na.rm = TRUE</code> ignores missing values when calculating the minimum, mean and other summary statistics.</p>
+</section>
+<section id="apply-each-function-to-crp" class="level3">
+<h3 class="anchored" data-anchor-id="apply-each-function-to-crp">Apply each function to CRP</h3>
+<p>We pass the same CRP column to each function and save the results as three new columns:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>hospital_scaled <span class="ot">&lt;-</span> hospital <span class="sc">|&gt;</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">CRP_minmax =</span> <span class="fu">minmax</span>(CRP_mg_L),</span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">CRP_standard =</span> <span class="fu">standard</span>(CRP_mg_L),</span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>    <span class="at">CRP_robust =</span> <span class="fu">robust</span>(CRP_mg_L)</span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>  )</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>hospital_scaled <span class="sc">|&gt;</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="fu">starts_with</span>(<span class="st">"CRP"</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summary</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt;     CRP_mg_L        CRP_minmax       CRP_standard       CRP_robust     
+#&gt;  Min.   :  0.80   Min.   :0.00000   Min.   :-0.6527   Min.   :-0.5332  
+#&gt;  1st Qu.:  5.10   1st Qu.:0.01630   1st Qu.:-0.5052   1st Qu.:-0.3004  
+#&gt;  Median : 10.65   Median :0.03734   Median :-0.3148   Median : 0.0000  
+#&gt;  Mean   : 19.83   Mean   :0.07212   Mean   : 0.0000   Mean   : 0.4966  
+#&gt;  3rd Qu.: 23.57   3rd Qu.:0.08633   3rd Qu.: 0.1286   3rd Qu.: 0.6996  
+#&gt;  Max.   :264.60   Max.   :1.00000   Max.   : 8.3977   Max.   :13.7456</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sd</span>(hospital_scaled<span class="sc">$</span>CRP_standard)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt; [1] 1</code></pre>
+</div>
+</div>
+<p>Visualise CRP before and after scaling:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>hospital_scaled <span class="sc">|&gt;</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(CRP_mg_L, <span class="fu">starts_with</span>(<span class="st">"CRP_"</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_longer</span>(<span class="fu">everything</span>()) <span class="sc">|&gt;</span></span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> value)) <span class="sc">+</span></span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_histogram</span>(<span class="at">bins =</span> <span class="dv">30</span>) <span class="sc">+</span></span>
+<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">facet_wrap</span>(<span class="sc">~</span>name, <span class="at">scales =</span> <span class="st">"free_x"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="day2-03b-scaling_files/figure-html/unnamed-chunk-9-1.png" class="img-fluid quarto-figure quarto-figure-center figure-img" width="1050"></p>
+</figure>
+</div>
+</div>
+</div>
+<div class="callout callout-style-simple callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Important</span>Think about it
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ol type="1">
+<li>What happens to the range after Min-Max scaling?</li>
+<li>What happens to the mean and standard deviation after Standard scaling?</li>
+<li>How does Robust scaling differ?</li>
+</ol>
+</div>
+</div>
+<div class="callout callout-style-simple callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Worked answer
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Min-Max</strong> puts every value between 0 and 1: the lowest CRP, 0.8, becomes 0 and the highest, 264.6, becomes 1. Look at where the typical patient lands, though — the median is 0.037. Most of the cohort is crammed into the bottom tenth of the scale.</p>
+<p><strong>Standard</strong> gives a mean of 0 and a standard deviation of 1. It is not bounded: the highest CRP sits about 8.4 standard deviations above the mean.</p>
+<p><strong>Robust</strong> centres on the median instead of the mean, so the median becomes 0, and divides by the interquartile range instead of the standard deviation. The highest patient is 13.7 interquartile ranges out.</p>
+</div>
+</div>
+<div class="callout callout-style-simple callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Key observation
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>All three methods change the numerical scale, but preserve the underlying shape of the distribution.</p>
+</div>
+</div>
+<hr>
+</section>
+<section id="outliers-what-happens-to-the-other-patients" class="level3">
+<h3 class="anchored" data-anchor-id="outliers-what-happens-to-the-other-patients">2. Outliers: what happens to the other patients?</h3>
+<p>Imagine a patient has an exceptionally high CRP. How does that influence the scaling of everyone else’s measurements?</p>
+<p>Compare the largest CRP values before and after Min-Max scaling:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sort</span>(hospital_scaled<span class="sc">$</span>CRP_mg_L, <span class="at">decreasing =</span> <span class="cn">TRUE</span>)[<span class="dv">1</span><span class="sc">:</span><span class="dv">5</span>]</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt; [1] 264.6 197.7 144.9 141.0 128.8</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="fu">round</span>(<span class="fu">sort</span>(hospital_scaled<span class="sc">$</span>CRP_minmax, <span class="at">decreasing =</span> <span class="cn">TRUE</span>)[<span class="dv">1</span><span class="sc">:</span><span class="dv">5</span>], <span class="dv">3</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt; [1] 1.000 0.746 0.546 0.531 0.485</code></pre>
+</div>
+</div>
+<p>Now make the maximum CRP three times larger, change nothing else, and scale again:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>hospital <span class="sc">|&gt;</span></span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">CRP_extreme =</span> <span class="fu">if_else</span>(</span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a>      CRP_mg_L <span class="sc">==</span> <span class="fu">max</span>(CRP_mg_L, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a>      CRP_mg_L <span class="sc">*</span> <span class="dv">3</span>,</span>
+<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a>      CRP_mg_L</span>
+<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a>    ),</span>
+<span id="cb18-8"><a href="#cb18-8" aria-hidden="true" tabindex="-1"></a>    <span class="at">CRP_minmax =</span> <span class="fu">round</span>(<span class="fu">minmax</span>(CRP_extreme), <span class="dv">3</span>)</span>
+<span id="cb18-9"><a href="#cb18-9" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb18-10"><a href="#cb18-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(CRP_extreme, CRP_minmax) <span class="sc">|&gt;</span></span>
+<span id="cb18-11"><a href="#cb18-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">arrange</span>(<span class="fu">desc</span>(CRP_extreme)) <span class="sc">|&gt;</span></span>
+<span id="cb18-12"><a href="#cb18-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">head</span>(<span class="dv">5</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt; # A tibble: 5 × 2
+#&gt;   CRP_extreme CRP_minmax
+#&gt;         &lt;dbl&gt;      &lt;dbl&gt;
+#&gt; 1        794.      1    
+#&gt; 2        198.      0.248
+#&gt; 3        145.      0.182
+#&gt; 4        141       0.177
+#&gt; 5        129.      0.161</code></pre>
+</div>
+</div>
+<div class="callout callout-style-simple callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Important</span>Think about it
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ol type="1">
+<li>What happened to the scaled values of the other patients?</li>
+<li>Which scaling method would be least affected by an extreme CRP measurement?</li>
+<li>Should a clinically plausible extreme value automatically be removed?</li>
+</ol>
+</div>
+</div>
+<div class="callout callout-style-simple callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Worked answer
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>They all moved, though none of them changed.</strong> The patient with the second-highest CRP, 197.7, was at 0.746 and is now at 0.248. Their measurement is exactly what it was. Min-Max divides by the range, the range is set by the single largest value, and so one patient decides where everybody else sits.</p>
+<p><strong>Robust</strong>, and you can check it:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a>hospital <span class="sc">|&gt;</span></span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">CRP_extreme =</span> <span class="fu">if_else</span>(</span>
+<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a>      CRP_mg_L <span class="sc">==</span> <span class="fu">max</span>(CRP_mg_L, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a>      CRP_mg_L <span class="sc">*</span> <span class="dv">3</span>,</span>
+<span id="cb20-6"><a href="#cb20-6" aria-hidden="true" tabindex="-1"></a>      CRP_mg_L</span>
+<span id="cb20-7"><a href="#cb20-7" aria-hidden="true" tabindex="-1"></a>    ),</span>
+<span id="cb20-8"><a href="#cb20-8" aria-hidden="true" tabindex="-1"></a>    <span class="at">robust_original =</span> <span class="fu">round</span>(<span class="fu">robust</span>(CRP_mg_L), <span class="dv">2</span>),</span>
+<span id="cb20-9"><a href="#cb20-9" aria-hidden="true" tabindex="-1"></a>    <span class="at">robust_extreme =</span> <span class="fu">round</span>(<span class="fu">robust</span>(CRP_extreme), <span class="dv">2</span>)</span>
+<span id="cb20-10"><a href="#cb20-10" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb20-11"><a href="#cb20-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(CRP_mg_L, CRP_extreme, robust_original, robust_extreme) <span class="sc">|&gt;</span></span>
+<span id="cb20-12"><a href="#cb20-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">arrange</span>(<span class="fu">desc</span>(CRP_mg_L)) <span class="sc">|&gt;</span></span>
+<span id="cb20-13"><a href="#cb20-13" aria-hidden="true" tabindex="-1"></a>  <span class="fu">head</span>(<span class="dv">5</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt; # A tibble: 5 × 4
+#&gt;   CRP_mg_L CRP_extreme robust_original robust_extreme
+#&gt;      &lt;dbl&gt;       &lt;dbl&gt;           &lt;dbl&gt;          &lt;dbl&gt;
+#&gt; 1     265.        794.           13.8           42.4 
+#&gt; 2     198.        198.           10.1           10.1 
+#&gt; 3     145.        145.            7.27           7.27
+#&gt; 4     141         141             7.06           7.06
+#&gt; 5     129.        129.            6.4            6.4</code></pre>
+</div>
+</div>
+<p>Only the first number is different. The second-highest patient is at 10.12 before and 10.12 after, because the median and the interquartile range are not moved by one extreme value. Standard scaling falls in between: the same patient drops from 6.1 to 3.2, since the standard deviation is inflated by the outlier.</p>
+<p><strong>No.</strong> A CRP of 265 is not an error; in a real patient it would mean a severe infection, and probably the patient a model most needs to get right. Removing a value because it is inconvenient for a scaler throws away the cases that matter. Pick a scaler, or a transformation, that copes with them instead.</p>
+</div>
+</div>
+<div class="callout callout-style-simple callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Key observation
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Min-Max scaling is sensitive to extreme values. Robust scaling uses the median and interquartile range, which are far less sensitive to them.</p>
+</div>
+</div>
+<hr>
+</section>
+<section id="transformation-can-we-reduce-skewness" class="level3">
+<h3 class="anchored" data-anchor-id="transformation-can-we-reduce-skewness">3. Transformation: can we reduce skewness?</h3>
+<p>Scaling does not change the shape of a distribution. A nonlinear transformation can. Compare the original CRP distribution with its log transformation:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb22"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a>hospital <span class="ot">&lt;-</span> hospital <span class="sc">|&gt;</span></span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">log_CRP =</span> <span class="fu">log1p</span>(CRP_mg_L))</span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>hospital <span class="sc">|&gt;</span></span>
+<span id="cb22-5"><a href="#cb22-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(CRP_mg_L, log_CRP) <span class="sc">|&gt;</span></span>
+<span id="cb22-6"><a href="#cb22-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_longer</span>(<span class="fu">everything</span>()) <span class="sc">|&gt;</span></span>
+<span id="cb22-7"><a href="#cb22-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> value)) <span class="sc">+</span></span>
+<span id="cb22-8"><a href="#cb22-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_histogram</span>(<span class="at">bins =</span> <span class="dv">30</span>) <span class="sc">+</span></span>
+<span id="cb22-9"><a href="#cb22-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">facet_wrap</span>(<span class="sc">~</span>name, <span class="at">scales =</span> <span class="st">"free_x"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="day2-03b-scaling_files/figure-html/unnamed-chunk-13-1.png" class="img-fluid quarto-figure quarto-figure-center figure-img" width="1050"></p>
+</figure>
+</div>
+</div>
+</div>
+<div class="callout callout-style-simple callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Important</span>Think about it
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ol type="1">
+<li>How does the shape change?</li>
+<li>What happens to the distance between low and high CRP measurements?</li>
+<li>Why use <code>log1p()</code> rather than <code>log()</code>?</li>
+</ol>
+</div>
+</div>
+<div class="callout callout-style-simple callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Worked answer
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>The long right tail is pulled in</strong> and the distribution becomes close to symmetric: CRP’s skewness falls from 4.43 to 0.38.</p>
+<p><strong>Distances stop being about units and start being about ratios.</strong> On the original scale, going from 5 to 10 mg/L is a step of 5, and going from 100 to 200 is a step of 100. After the transformation those two doublings are almost the same size: about 0.61 and 0.69. That matches how CRP is read clinically — a doubling means something whether it starts low or high — and it stops the handful of very high values from dominating everything measured in distance.</p>
+<p><strong>Because the log of zero is minus infinity.</strong> <code>log1p(x)</code> computes <span class="math inline">\(\log(1 + x)\)</span>, so a value of 0 becomes 0 instead of breaking the column. In this file the lowest CRP is 0.8, so a plain <code>log()</code> would have run — but a laboratory can report a result below its detection limit as 0, and <code>log1p()</code> is the habit that survives that.</p>
+</div>
+</div>
+<hr>
+</section>
+<section id="feature-engineering-calculate-bmi" class="level3">
+<h3 class="anchored" data-anchor-id="feature-engineering-calculate-bmi">4. Feature engineering: calculate BMI</h3>
+<p>Our dataset includes patients’ height and weight, but not their Body Mass Index (BMI). BMI is widely used in clinical practice and medical research, as it provides a measure of body size relative to height and has been associated with a range of health outcomes. By combining height and weight into a single, clinically meaningful feature, we may capture information that helps our predictive model. This is an example of feature engineering, where existing variables are used to create potentially more informative predictors.</p>
+<p>Let’s calculate BMI and explore its distribution.</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb23"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a>hospital <span class="ot">&lt;-</span> hospital <span class="sc">|&gt;</span></span>
+<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">BMI =</span> weight_kg <span class="sc">/</span> (height_cm <span class="sc">/</span> <span class="dv">100</span>)<span class="sc">^</span><span class="dv">2</span>)</span>
+<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb23-4"><a href="#cb23-4" aria-hidden="true" tabindex="-1"></a><span class="fu">ggplot</span>(hospital, <span class="fu">aes</span>(<span class="at">x =</span> BMI)) <span class="sc">+</span></span>
+<span id="cb23-5"><a href="#cb23-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_histogram</span>(<span class="at">bins =</span> <span class="dv">25</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="day2-03b-scaling_files/figure-html/unnamed-chunk-14-1.png" class="img-fluid quarto-figure quarto-figure-center figure-img" width="1050"></p>
+</figure>
+</div>
+</div>
+</div>
+<div class="callout callout-style-simple callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Important</span>Think about it
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ol type="1">
+<li>Why might BMI be more informative than weight alone?</li>
+<li>Is BMI adding new measurements, or combining existing information?</li>
+<li>What other clinically meaningful features could you derive from the variables you already have?</li>
+</ol>
+</div>
+</div>
+<div class="callout callout-style-simple callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Worked answer
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Because weight means nothing without height.</strong> Two patients from this file:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb24"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>hospital <span class="sc">|&gt;</span></span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(patient_id <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">"H134"</span>, <span class="st">"H184"</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(patient_id, height_cm, weight_kg, BMI) <span class="sc">|&gt;</span></span>
+<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">BMI =</span> <span class="fu">round</span>(BMI, <span class="dv">1</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt; # A tibble: 2 × 4
+#&gt;   patient_id height_cm weight_kg   BMI
+#&gt;   &lt;chr&gt;          &lt;dbl&gt;     &lt;dbl&gt; &lt;dbl&gt;
+#&gt; 1 H134             142      78.7  39  
+#&gt; 2 H184             201      79.3  19.6</code></pre>
+</div>
+</div>
+<p>Both weigh about 79 kg. One is 142 cm tall and has a BMI of 39.0; the other is 201 cm and has a BMI of 19.6. On weight alone a model sees two identical patients. On BMI it sees one who is obese and one at the lean end of normal.</p>
+<p><strong>Combining.</strong> No new measurement was taken; BMI is arithmetic on two columns that were already there. What it adds is the <em>relationship</em> between them, in the form a clinician would use. A model handed height and weight separately would have to discover that ratio for itself, and a linear model cannot.</p>
+<p><strong>Others from this table:</strong> the shock index, heart rate divided by systolic blood pressure, which is used at the bedside to flag circulatory compromise; a flag for tachycardia (heart rate over 100) or hypotension (systolic below 90); age bands; the log of CRP you have just made. The test is the same each time: does the new column say something clinically meaningful that the raw columns only imply?</p>
+</div>
+</div>
+<hr>
+</section>
+<section id="what-to-take-from-this" class="level3">
+<h3 class="anchored" data-anchor-id="what-to-take-from-this">What to take from this</h3>
+<ul>
+<li><strong>Scaling changes the numerical range of a variable, not its shape.</strong> CRP was as skewed after all three scalers as before.</li>
+<li><strong>Robust scaling is less sensitive to extreme values.</strong> One inflated measurement moved every other patient under Min-Max and none under Robust.</li>
+<li><strong>Transformation can reduce skewness and changes the relationships between values.</strong> A log turned steps of units into steps of ratios.</li>
+<li><strong>Feature engineering creates new variables from existing information.</strong> BMI added no measurement and still separated two patients that weight could not.</li>
+</ul>
+</section>
+</div>
+<div id="tabset-1-2" class="tab-pane" role="tabpanel" aria-labelledby="tabset-1-2-tab">
+<section id="scaling-three-different-approaches-1" class="level3">
+<h3 class="anchored" data-anchor-id="scaling-three-different-approaches-1">1. Scaling: three different approaches</h3>
+<p>Compare Min-Max, Standard and Robust scaling.</p>
+<p>Let’s first recap:</p>
+<section id="minmax-scaling-1" class="level4">
+<h4 class="anchored" data-anchor-id="minmax-scaling-1">Min–Max scaling</h4>
+<p><span class="math display">\[
+x_{\text{scaled}} = \frac{x - x_{\min}}{x_{\max} - x_{\min}}
+\]</span></p>
+<p>Subtract the minimum and divide by the range. Values in the data used to fit the scaler fall between <strong>0 and 1</strong>.</p>
+</section>
+<section id="standard-scaling-z-score-1" class="level4">
+<h4 class="anchored" data-anchor-id="standard-scaling-z-score-1">Standard scaling (Z-score)</h4>
+<p><span class="math display">\[
+x_{\text{scaled}} = \frac{x - \bar{x}}{s}
+\]</span></p>
+<p>Here, <span class="math inline">\(\bar{x}\)</span> is the mean and <span class="math inline">\(s\)</span> is the standard deviation. The scaled variable has <strong>mean 0 and standard deviation 1</strong>.</p>
+</section>
+<section id="robust-scaling-1" class="level4">
+<h4 class="anchored" data-anchor-id="robust-scaling-1">Robust scaling</h4>
+<p><span class="math display">\[
+x_{\text{scaled}} =
+\frac{x - \operatorname{median}(x)}{\operatorname{IQR}(x)}
+\]</span></p>
+<p>Here, <span class="math inline">\(\operatorname{IQR}(x) = Q_{75} - Q_{25}\)</span> is the interquartile range: the difference between the 75th and 25th percentiles. The scaled variable has <strong>median 0 and IQR 1</strong>. This method is less sensitive to extreme values.</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb26"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Packages for this exercise. If one is missing, install it once from a terminal</span></span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a><span class="co"># (in a Jupyter notebook, type %pip instead of pip):</span></span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a><span class="co"># pip install pandas numpy matplotlib</span></span>
+<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb26-5"><a href="#cb26-5" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pandas <span class="im">as</span> pd</span>
+<span id="cb26-6"><a href="#cb26-6" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb26-7"><a href="#cb26-7" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
+<span id="cb26-8"><a href="#cb26-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb26-9"><a href="#cb26-9" aria-hidden="true" tabindex="-1"></a>hospital <span class="op">=</span> pd.read_csv(<span class="st">"data/hospital_admissions.csv"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+</section>
+<section id="from-a-calculation-to-a-function-1" class="level3">
+<h3 class="anchored" data-anchor-id="from-a-calculation-to-a-function-1">From a calculation to a function</h3>
+<p>To apply Min-Max scaling to CRP, we can write the calculation directly:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb27"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a>crp <span class="op">=</span> hospital[<span class="st">"CRP_mg_L"</span>]</span>
+<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a>hospital.assign(</span>
+<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a>    CRP_scaled<span class="op">=</span>(crp <span class="op">-</span> crp.<span class="bu">min</span>()) <span class="op">/</span> (crp.<span class="bu">max</span>() <span class="op">-</span> crp.<span class="bu">min</span>())</span>
+<span id="cb27-5"><a href="#cb27-5" aria-hidden="true" tabindex="-1"></a>).head()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt;   patient_id admission_type  age  ...  smoking_status  length_of_stay  CRP_scaled
+#&gt; 0       H001      Emergency   77  ...          Former             6.0    0.025398
+#&gt; 1       H002       Elective   44  ...           Never             1.6    0.013647
+#&gt; 2       H003       Elective   52  ...          Former             1.3    0.031842
+#&gt; 3       H004      Emergency   56  ...          Former             4.5    0.029568
+#&gt; 4       H005      Emergency   79  ...         Current             4.9    0.158832
+#&gt; 
+#&gt; [5 rows x 12 columns]</code></pre>
+</div>
+</div>
+<p>To reuse this calculation, we can give it a name by creating a <strong>function</strong>:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb29"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> minmax(x):</span>
+<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (x <span class="op">-</span> x.<span class="bu">min</span>()) <span class="op">/</span> (x.<span class="bu">max</span>() <span class="op">-</span> x.<span class="bu">min</span>())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p>A function <strong>takes an input, performs a calculation and returns the result</strong>. Here, <code>x</code> is a placeholder for the numerical column we want to scale. <code>def</code> starts the function, the indented lines below it are its body, and <code>return</code> hands back the result. Unlike R, Python needs the word <code>return</code>.</p>
+<p>We can now call our function inside <code>assign()</code>, the pandas counterpart of <code>mutate()</code>:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb30"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>hospital.assign(</span>
+<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>    CRP_scaled<span class="op">=</span>minmax(hospital[<span class="st">"CRP_mg_L"</span>]),</span>
+<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a>    age_scaled<span class="op">=</span>minmax(hospital[<span class="st">"age"</span>])</span>
+<span id="cb30-4"><a href="#cb30-4" aria-hidden="true" tabindex="-1"></a>).head()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt;   patient_id admission_type  age  ...  length_of_stay  CRP_scaled  age_scaled
+#&gt; 0       H001      Emergency   77  ...             6.0    0.025398    0.766234
+#&gt; 1       H002       Elective   44  ...             1.6    0.013647    0.337662
+#&gt; 2       H003       Elective   52  ...             1.3    0.031842    0.441558
+#&gt; 3       H004      Emergency   56  ...             4.5    0.029568    0.493506
+#&gt; 4       H005      Emergency   79  ...             4.9    0.158832    0.792208
+#&gt; 
+#&gt; [5 rows x 13 columns]</code></pre>
+</div>
+</div>
+<p>Each column takes the place of <code>x</code>. We write the calculation once and reuse it for different variables.</p>
+<p>Let’s build the remaining two functions of the three scaling methods and apply them to CRP.</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb32"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> standard(x):</span>
+<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (x <span class="op">-</span> x.mean()) <span class="op">/</span> x.std()</span>
+<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb32-4"><a href="#cb32-4" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> robust(x):</span>
+<span id="cb32-5"><a href="#cb32-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (x <span class="op">-</span> x.median()) <span class="op">/</span> (x.quantile(<span class="fl">0.75</span>) <span class="op">-</span> x.quantile(<span class="fl">0.25</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p>pandas ignores missing values when it calculates the minimum, mean and other summary statistics, which is what <code>na.rm = TRUE</code> does in R.</p>
+</section>
+<section id="apply-each-function-to-crp-1" class="level3">
+<h3 class="anchored" data-anchor-id="apply-each-function-to-crp-1">Apply each function to CRP</h3>
+<p>We pass the same CRP column to each function and save the results as three new columns:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb33"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a>hospital_scaled <span class="op">=</span> hospital.assign(</span>
+<span id="cb33-2"><a href="#cb33-2" aria-hidden="true" tabindex="-1"></a>    CRP_minmax<span class="op">=</span>minmax(hospital[<span class="st">"CRP_mg_L"</span>]),</span>
+<span id="cb33-3"><a href="#cb33-3" aria-hidden="true" tabindex="-1"></a>    CRP_standard<span class="op">=</span>standard(hospital[<span class="st">"CRP_mg_L"</span>]),</span>
+<span id="cb33-4"><a href="#cb33-4" aria-hidden="true" tabindex="-1"></a>    CRP_robust<span class="op">=</span>robust(hospital[<span class="st">"CRP_mg_L"</span>])</span>
+<span id="cb33-5"><a href="#cb33-5" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb34"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(hospital_scaled.<span class="bu">filter</span>(like<span class="op">=</span><span class="st">"CRP"</span>).describe().<span class="bu">round</span>(<span class="dv">3</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt;        CRP_mg_L  CRP_minmax  CRP_standard  CRP_robust
+#&gt; count   250.000     250.000       250.000     250.000
+#&gt; mean     19.825       0.072        -0.000       0.497
+#&gt; std      29.148       0.110         1.000       1.578
+#&gt; min       0.800       0.000        -0.653      -0.533
+#&gt; 25%       5.100       0.016        -0.505      -0.300
+#&gt; 50%      10.650       0.037        -0.315       0.000
+#&gt; 75%      23.575       0.086         0.129       0.700
+#&gt; max     264.600       1.000         8.398      13.746</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb36"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(hospital_scaled[<span class="st">"CRP_standard"</span>].std())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt; 1.0</code></pre>
+</div>
+</div>
+<p>Visualise CRP before and after scaling:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb38"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a>cols <span class="op">=</span> [<span class="st">"CRP_mg_L"</span>, <span class="st">"CRP_minmax"</span>, <span class="st">"CRP_standard"</span>, <span class="st">"CRP_robust"</span>]</span>
+<span id="cb38-2"><a href="#cb38-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb38-3"><a href="#cb38-3" aria-hidden="true" tabindex="-1"></a>hospital_scaled[cols].hist(bins<span class="op">=</span><span class="dv">30</span>, figsize<span class="op">=</span>(<span class="dv">9</span>, <span class="dv">6</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt; array([[&lt;Axes: title={'center': 'CRP_mg_L'}&gt;,
+#&gt;         &lt;Axes: title={'center': 'CRP_minmax'}&gt;],
+#&gt;        [&lt;Axes: title={'center': 'CRP_standard'}&gt;,
+#&gt;         &lt;Axes: title={'center': 'CRP_robust'}&gt;]], dtype=object)</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb40"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb40-2"><a href="#cb40-2" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="day2-03b-scaling_files/figure-html/unnamed-chunk-23-1.png" class="img-fluid quarto-figure quarto-figure-center figure-img" width="864"></p>
+</figure>
+</div>
+</div>
+</div>
+<div class="callout callout-style-simple callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Important</span>Think about it
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ol type="1">
+<li>What happens to the range after Min-Max scaling?</li>
+<li>What happens to the mean and standard deviation after Standard scaling?</li>
+<li>How does Robust scaling differ?</li>
+</ol>
+</div>
+</div>
+<div class="callout callout-style-simple callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Worked answer
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Min-Max</strong> puts every value between 0 and 1: the lowest CRP, 0.8, becomes 0 and the highest, 264.6, becomes 1. Look at where the typical patient lands, though — the median is 0.037. Most of the cohort is crammed into the bottom tenth of the scale.</p>
+<p><strong>Standard</strong> gives a mean of 0 and a standard deviation of 1. It is not bounded: the highest CRP sits about 8.4 standard deviations above the mean.</p>
+<p><strong>Robust</strong> centres on the median instead of the mean, so the median becomes 0, and divides by the interquartile range instead of the standard deviation. The highest patient is 13.7 interquartile ranges out.</p>
+</div>
+</div>
+<div class="callout callout-style-simple callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Key observation
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>All three methods change the numerical scale, but preserve the underlying shape of the distribution.</p>
+</div>
+</div>
+<hr>
+</section>
+<section id="outliers-what-happens-to-the-other-patients-1" class="level3">
+<h3 class="anchored" data-anchor-id="outliers-what-happens-to-the-other-patients-1">2. Outliers: what happens to the other patients?</h3>
+<p>Imagine a patient has an exceptionally high CRP. How does that influence the scaling of everyone else’s measurements?</p>
+<p>Compare the largest CRP values before and after Min-Max scaling:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb41"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(hospital_scaled[<span class="st">"CRP_mg_L"</span>].nlargest(<span class="dv">5</span>).tolist())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt; [264.6, 197.7, 144.9, 141.0, 128.8]</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb43"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb43-1"><a href="#cb43-1" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(hospital_scaled[<span class="st">"CRP_minmax"</span>].nlargest(<span class="dv">5</span>).<span class="bu">round</span>(<span class="dv">3</span>).tolist())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt; [1.0, 0.746, 0.546, 0.531, 0.485]</code></pre>
+</div>
+</div>
+<p>Now make the maximum CRP three times larger, change nothing else, and scale again:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb45"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a>crp <span class="op">=</span> hospital[<span class="st">"CRP_mg_L"</span>]</span>
+<span id="cb45-2"><a href="#cb45-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb45-3"><a href="#cb45-3" aria-hidden="true" tabindex="-1"></a>hospital_extreme <span class="op">=</span> hospital.assign(</span>
+<span id="cb45-4"><a href="#cb45-4" aria-hidden="true" tabindex="-1"></a>    CRP_extreme<span class="op">=</span>np.where(crp <span class="op">==</span> crp.<span class="bu">max</span>(), crp <span class="op">*</span> <span class="dv">3</span>, crp)</span>
+<span id="cb45-5"><a href="#cb45-5" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb45-6"><a href="#cb45-6" aria-hidden="true" tabindex="-1"></a>hospital_extreme[<span class="st">"CRP_minmax"</span>] <span class="op">=</span> minmax(hospital_extreme[<span class="st">"CRP_extreme"</span>]).<span class="bu">round</span>(<span class="dv">3</span>)</span>
+<span id="cb45-7"><a href="#cb45-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb45-8"><a href="#cb45-8" aria-hidden="true" tabindex="-1"></a>(hospital_extreme[[<span class="st">"CRP_extreme"</span>, <span class="st">"CRP_minmax"</span>]]</span>
+<span id="cb45-9"><a href="#cb45-9" aria-hidden="true" tabindex="-1"></a> .sort_values(<span class="st">"CRP_extreme"</span>, ascending<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb45-10"><a href="#cb45-10" aria-hidden="true" tabindex="-1"></a> .head(<span class="dv">5</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt;      CRP_extreme  CRP_minmax
+#&gt; 245        793.8       1.000
+#&gt; 209        197.7       0.248
+#&gt; 95         144.9       0.182
+#&gt; 239        141.0       0.177
+#&gt; 171        128.8       0.161</code></pre>
+</div>
+</div>
+<div class="callout callout-style-simple callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Important</span>Think about it
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ol type="1">
+<li>What happened to the scaled values of the other patients?</li>
+<li>Which scaling method would be least affected by an extreme CRP measurement?</li>
+<li>Should a clinically plausible extreme value automatically be removed?</li>
+</ol>
+</div>
+</div>
+<div class="callout callout-style-simple callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Worked answer
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>They all moved, though none of them changed.</strong> The patient with the second-highest CRP, 197.7, was at 0.746 and is now at 0.248. Their measurement is exactly what it was. Min-Max divides by the range, the range is set by the single largest value, and so one patient decides where everybody else sits.</p>
+<p><strong>Robust</strong>, and you can check it:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb47"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb47-1"><a href="#cb47-1" aria-hidden="true" tabindex="-1"></a>hospital_extreme[<span class="st">"robust_original"</span>] <span class="op">=</span> robust(hospital_extreme[<span class="st">"CRP_mg_L"</span>]).<span class="bu">round</span>(<span class="dv">2</span>)</span>
+<span id="cb47-2"><a href="#cb47-2" aria-hidden="true" tabindex="-1"></a>hospital_extreme[<span class="st">"robust_extreme"</span>] <span class="op">=</span> robust(hospital_extreme[<span class="st">"CRP_extreme"</span>]).<span class="bu">round</span>(<span class="dv">2</span>)</span>
+<span id="cb47-3"><a href="#cb47-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb47-4"><a href="#cb47-4" aria-hidden="true" tabindex="-1"></a>(hospital_extreme[[<span class="st">"CRP_mg_L"</span>, <span class="st">"CRP_extreme"</span>, <span class="st">"robust_original"</span>, <span class="st">"robust_extreme"</span>]]</span>
+<span id="cb47-5"><a href="#cb47-5" aria-hidden="true" tabindex="-1"></a> .sort_values(<span class="st">"CRP_mg_L"</span>, ascending<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb47-6"><a href="#cb47-6" aria-hidden="true" tabindex="-1"></a> .head(<span class="dv">5</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt;      CRP_mg_L  CRP_extreme  robust_original  robust_extreme
+#&gt; 245     264.6        793.8            13.75           42.39
+#&gt; 209     197.7        197.7            10.12           10.12
+#&gt; 95      144.9        144.9             7.27            7.27
+#&gt; 239     141.0        141.0             7.06            7.06
+#&gt; 171     128.8        128.8             6.40            6.40</code></pre>
+</div>
+</div>
+<p>Only the first number is different. The second-highest patient is at 10.12 before and 10.12 after, because the median and the interquartile range are not moved by one extreme value. Standard scaling falls in between: the same patient drops from 6.1 to 3.2, since the standard deviation is inflated by the outlier.</p>
+<p><strong>No.</strong> A CRP of 265 is not an error; in a real patient it would mean a severe infection, and probably the patient a model most needs to get right. Removing a value because it is inconvenient for a scaler throws away the cases that matter. Pick a scaler, or a transformation, that copes with them instead.</p>
+</div>
+</div>
+<div class="callout callout-style-simple callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Key observation
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Min-Max scaling is sensitive to extreme values. Robust scaling uses the median and interquartile range, which are far less sensitive to them.</p>
+</div>
+</div>
+<hr>
+</section>
+<section id="transformation-can-we-reduce-skewness-1" class="level3">
+<h3 class="anchored" data-anchor-id="transformation-can-we-reduce-skewness-1">3. Transformation: can we reduce skewness?</h3>
+<p>Scaling does not change the shape of a distribution. A nonlinear transformation can. Compare the original CRP distribution with its log transformation:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb49"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a>hospital[<span class="st">"log_CRP"</span>] <span class="op">=</span> np.log1p(hospital[<span class="st">"CRP_mg_L"</span>])</span>
+<span id="cb49-2"><a href="#cb49-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb49-3"><a href="#cb49-3" aria-hidden="true" tabindex="-1"></a>hospital[[<span class="st">"CRP_mg_L"</span>, <span class="st">"log_CRP"</span>]].hist(bins<span class="op">=</span><span class="dv">30</span>, figsize<span class="op">=</span>(<span class="dv">8</span>, <span class="dv">3</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt; array([[&lt;Axes: title={'center': 'CRP_mg_L'}&gt;,
+#&gt;         &lt;Axes: title={'center': 'log_CRP'}&gt;]], dtype=object)</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb51"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb51-1"><a href="#cb51-1" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb51-2"><a href="#cb51-2" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="day2-03b-scaling_files/figure-html/unnamed-chunk-27-3.png" class="img-fluid quarto-figure quarto-figure-center figure-img" width="768"></p>
+</figure>
+</div>
+</div>
+</div>
+<div class="callout callout-style-simple callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Important</span>Think about it
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ol type="1">
+<li>How does the shape change?</li>
+<li>What happens to the distance between low and high CRP measurements?</li>
+<li>Why use <code>log1p()</code> rather than <code>log()</code>?</li>
+</ol>
+</div>
+</div>
+<div class="callout callout-style-simple callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Worked answer
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>The long right tail is pulled in</strong> and the distribution becomes close to symmetric: CRP’s skewness falls from 4.43 to 0.38.</p>
+<p><strong>Distances stop being about units and start being about ratios.</strong> On the original scale, going from 5 to 10 mg/L is a step of 5, and going from 100 to 200 is a step of 100. After the transformation those two doublings are almost the same size: about 0.61 and 0.69. That matches how CRP is read clinically — a doubling means something whether it starts low or high — and it stops the handful of very high values from dominating everything measured in distance.</p>
+<p><strong>Because the log of zero is minus infinity.</strong> <code>log1p(x)</code> computes <span class="math inline">\(\log(1 + x)\)</span>, so a value of 0 becomes 0 instead of breaking the column. In this file the lowest CRP is 0.8, so a plain <code>log()</code> would have run — but a laboratory can report a result below its detection limit as 0, and <code>log1p()</code> is the habit that survives that.</p>
+</div>
+</div>
+<hr>
+</section>
+<section id="feature-engineering-calculate-bmi-1" class="level3">
+<h3 class="anchored" data-anchor-id="feature-engineering-calculate-bmi-1">4. Feature engineering: calculate BMI</h3>
+<p>Our dataset includes patients’ height and weight, but not their Body Mass Index (BMI). BMI is widely used in clinical practice and medical research, as it provides a measure of body size relative to height and has been associated with a range of health outcomes. By combining height and weight into a single, clinically meaningful feature, we may capture information that helps our predictive model. This is an example of feature engineering, where existing variables are used to create potentially more informative predictors.</p>
+<p>Let’s calculate BMI and explore its distribution.</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb52"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb52-1"><a href="#cb52-1" aria-hidden="true" tabindex="-1"></a>hospital[<span class="st">"BMI"</span>] <span class="op">=</span> hospital[<span class="st">"weight_kg"</span>] <span class="op">/</span> (hospital[<span class="st">"height_cm"</span>] <span class="op">/</span> <span class="dv">100</span>) <span class="op">**</span> <span class="dv">2</span></span>
+<span id="cb52-2"><a href="#cb52-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb52-3"><a href="#cb52-3" aria-hidden="true" tabindex="-1"></a>hospital[<span class="st">"BMI"</span>].hist(bins<span class="op">=</span><span class="dv">25</span>, figsize<span class="op">=</span>(<span class="dv">7</span>, <span class="fl">2.8</span>))</span>
+<span id="cb52-4"><a href="#cb52-4" aria-hidden="true" tabindex="-1"></a>plt.xlabel(<span class="st">"BMI (kg/m²)"</span>)</span>
+<span id="cb52-5"><a href="#cb52-5" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb52-6"><a href="#cb52-6" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="day2-03b-scaling_files/figure-html/unnamed-chunk-28-5.png" class="img-fluid quarto-figure quarto-figure-center figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<div class="callout callout-style-simple callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Important</span>Think about it
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ol type="1">
+<li>Why might BMI be more informative than weight alone?</li>
+<li>Is BMI adding new measurements, or combining existing information?</li>
+<li>What other clinically meaningful features could you derive from the variables you already have?</li>
+</ol>
+</div>
+</div>
+<div class="callout callout-style-simple callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Worked answer
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Because weight means nothing without height.</strong> Two patients from this file:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb53"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb53-1"><a href="#cb53-1" aria-hidden="true" tabindex="-1"></a>(hospital[hospital[<span class="st">"patient_id"</span>].isin([<span class="st">"H134"</span>, <span class="st">"H184"</span>])]</span>
+<span id="cb53-2"><a href="#cb53-2" aria-hidden="true" tabindex="-1"></a> [[<span class="st">"patient_id"</span>, <span class="st">"height_cm"</span>, <span class="st">"weight_kg"</span>, <span class="st">"BMI"</span>]]</span>
+<span id="cb53-3"><a href="#cb53-3" aria-hidden="true" tabindex="-1"></a> .<span class="bu">round</span>({<span class="st">"BMI"</span>: <span class="dv">1</span>}))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>#&gt;     patient_id  height_cm  weight_kg   BMI
+#&gt; 133       H134        142       78.7  39.0
+#&gt; 183       H184        201       79.3  19.6</code></pre>
+</div>
+</div>
+<p>Both weigh about 79 kg. One is 142 cm tall and has a BMI of 39.0; the other is 201 cm and has a BMI of 19.6. On weight alone a model sees two identical patients. On BMI it sees one who is obese and one at the lean end of normal.</p>
+<p><strong>Combining.</strong> No new measurement was taken; BMI is arithmetic on two columns that were already there. What it adds is the <em>relationship</em> between them, in the form a clinician would use. A model handed height and weight separately would have to discover that ratio for itself, and a linear model cannot.</p>
+<p><strong>Others from this table:</strong> the shock index, heart rate divided by systolic blood pressure, which is used at the bedside to flag circulatory compromise; a flag for tachycardia (heart rate over 100) or hypotension (systolic below 90); age bands; the log of CRP you have just made. The test is the same each time: does the new column say something clinically meaningful that the raw columns only imply?</p>
+</div>
+</div>
+<hr>
+</section>
+<section id="what-to-take-from-this-1" class="level3">
+<h3 class="anchored" data-anchor-id="what-to-take-from-this-1">What to take from this</h3>
+<ul>
+<li><strong>Scaling changes the numerical range of a variable, not its shape.</strong> CRP was as skewed after all three scalers as before.</li>
+<li><strong>Robust scaling is less sensitive to extreme values.</strong> One inflated measurement moved every other patient under Min-Max and none under Robust.</li>
+<li><strong>Transformation can reduce skewness and changes the relationships between values.</strong> A log turned steps of units into steps of ratios.</li>
+<li><strong>Feature engineering creates new variables from existing information.</strong> BMI added no measurement and still separated two patients that weight could not.</li>
+</ul>
+</section>
+</div>
+</div>
+</div>
+<div class="callout callout-style-simple callout-warning callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Warning</span>Remember
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Every minimum, maximum, mean, standard deviation, median and interquartile range in this exercise was computed from all 250 patients. When you build a predictive model, anything learned from the data — including a scaler — must be fitted on the training set only, not the full dataset.</p>
+</div>
+</div>
+<p>Next: Exercise 2.6 combines imputation, categorical encoding, scaling and feature engineering into one preprocessing pipeline.</p>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+            // target, if specified
+            link.setAttribute("target", "_blank");
+            if (link.getAttribute("rel") === null) {
+              link.setAttribute("rel", "noopener");
+            }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="./day2-03a-imputation.html" class="pagination-link" aria-label="Exercise 2.4 — Missing data and imputation">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-title">Exercise 2.4 — Missing data and imputation</span></span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./day2-04a-pipeline.html" class="pagination-link" aria-label="Exercise 2.6 — Understanding preprocessing pipelines">
+        <span class="nav-page-text"><span class="chapter-title">Exercise 2.6 — Understanding preprocessing pipelines</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>HDS MSc · Module 3</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    </div>
+    <div class="nav-footer-right">
+<p>Code to read, copy and run yourself</p>
+</div>
+  </div>
+</footer>
+
+
+
+
+</body></html>
