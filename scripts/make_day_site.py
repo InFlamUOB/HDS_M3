@@ -350,6 +350,10 @@ def build_book():
     for name in chapters:
         text = (ROOT / name).read_text()
         texts.append(text)
+        # Links to an exercise on a day site point inside the booklet instead.
+        text = re.sub(r"https://inflamuob\.github\.io/HDS_M3/day\d+/code/", "code/", text)
+        text = re.sub(r"https://inflamuob\.github\.io/HDS_M3/day\d+/([\w.-]+\.html)",
+                      r"\1", text)
         head = re.match(r"\A---\n.*?\n---\n", text, flags=re.S)
         if head:
             fixed = re.sub(r"^show-solutions:.*$", "show-solutions: true",

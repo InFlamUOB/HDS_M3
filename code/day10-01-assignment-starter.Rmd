@@ -86,10 +86,12 @@ from sklearn.metrics import (
     root_mean_squared_error)
 ```
 
-### Step 2 — Load the data and choose the columns
+### Step 2 — Load the data and understand your predictors and outcome
 
-Read the cohort, mark the categorical columns, then keep the outcome
-(`egfr_12m`, what we are trying to predict) and the four predictors.
+Read the cohort and look at what it holds. The **outcome** is `egfr_12m`,
+the eGFR 12 months later: what we are trying to predict. The other columns
+are possible **predictors**; the data dictionary describes each one. The
+0/1 columns we use are categories, so we say so straight away.
 
 ```{r}
 cohort <- read_csv(
@@ -98,10 +100,7 @@ cohort <- read_csv(
   mutate(diabetes = factor(diabetes),
          ras_blocker = factor(ras_blocker))
 
-# the outcome and the predictors
-model_data <- cohort |>
-  select(egfr_12m, age, nsaid_count,
-         diabetes, ras_blocker)
+glimpse(cohort)
 ```
 
 *For comparison, the same step in Python (not run here):*
@@ -117,12 +116,7 @@ cohort[categorical] = (
     cohort[categorical]
     .astype("category"))
 
-predictors = ["age",
-              "nsaid_count",
-              "diabetes",
-              "ras_blocker"]
-X = cohort[predictors]  # predictors
-y = cohort["egfr_12m"]  # outcome
+cohort.info()
 ```
 
 **Before you split: understand and prepare your data.** Look at each
@@ -134,7 +128,7 @@ wrong. Then clean and preprocess. We skip this here; see [Extra 1](#extra-1).
 ```{r}
 set.seed(42)
 split <- initial_split(
-  model_data, prop = 0.8)
+  cohort, prop = 0.8)
 
 train <- training(split)
 test  <- testing(split)
@@ -143,30 +137,38 @@ test  <- testing(split)
 *For comparison, the same step in Python (not run here):*
 
 ```python
-X_train, X_test, y_train, y_test = (
-    train_test_split(
-        X, y,
-        test_size=0.2,
-        random_state=42))
+train, test = train_test_split(
+    cohort,
+    test_size=0.2,
+    random_state=42)
 ```
 
 **Other ways to split: resampling.** One split gives one estimate of
 the error, and it depends on which patients ended up in the test set.
 Resampling methods, such as cross-validation and bootstrapping, split the
-training patients many times and average the results. See [Extra 3](#extra-3).
+training patients many times and average the results. See [Extra 2](#extra-2).
 
-### Step 4 — Choose the learning algorithm
+### Step 4 — Choose the learning algorithm and its predictors
 
-Here we use linear regression.
+Here we use linear regression with the four predictors.
 
 ```{r}
 model <- linear_reg()
+
+model_formula <- egfr_12m ~ age +
+  nsaid_count + diabetes +
+  ras_blocker
 ```
 
 *For comparison, the same step in Python (not run here):*
 
 ```python
 model = LinearRegression()
+
+predictors = ["age",
+              "nsaid_count",
+              "diabetes",
+              "ras_blocker"]
 ```
 
 ### Step 5 — Fit the algorithm to the training patients
@@ -176,10 +178,7 @@ fitted on the training patients only.
 
 ```{r}
 wf <- workflow() |>
-  add_formula(egfr_12m ~ age +
-                nsaid_count +
-                diabetes +
-                ras_blocker) |>
+  add_formula(model_formula) |>
   add_model(model)
 
 wf_fit <- fit(wf, data = train)
@@ -192,24 +191,65 @@ pipe = Pipeline([
     ("model", model),
 ])
 
-pipe.fit(X_train, y_train)
+pipe.fit(train[predictors],
+         train["egfr_12m"])
 ```
 
 **Algorithms with hyperparameters.** Linear regression has nothing to
-set. Other algorithms ([Extra 2](#extra-2)) have hyperparameters: settings that are not
+set. Other algorithms ([Extra 3](#extra-3)) have hyperparameters: settings that are not
 learnt from the data, such as the penalty of a lasso or the size of the
-trees in a random forest. These may need tuning ([Extra 3](#extra-3)).
+trees in a random forest. These may need tuning ([Extra 4](#extra-4)).
 
 ### Step 6 — Predict the test patients and evaluate
 
-First the error over all test patients (RMSE), then the true and predicted
-eGFR side by side for a few of them.
+The model predicts eGFR for the test patients, whose true eGFR it has not
+seen. Here are five of them, with the error for each: true minus
+predicted.
 
 ```{r}
 test_pred <- test |>
   bind_cols(predict(wf_fit,
                     new_data = test))
 
+results <- test_pred |>
+  transmute(
+    true = egfr_12m,
+    predicted = .pred,
+    error = true - predicted,
+    squared_error = error^2)
+
+head(results, 5)
+```
+
+*For comparison, the same step in Python (not run here):*
+
+```python
+pred = pipe.predict(test[predictors])
+
+results = pd.DataFrame({
+    "true": test["egfr_12m"].values,
+    "predicted": pred,
+})
+results["error"] = (
+    results["true"]
+    - results["predicted"])
+results["squared_error"] = (
+    results["error"] ** 2)
+
+results.head().round(1)
+```
+
+Some patients are predicted well, others are far off. To turn all these
+errors into **one number**, we square them (so negative and positive errors
+both count, and large errors count more), take the mean over all test
+patients, and take the square root to go back to eGFR units. That is the
+**root mean squared error (RMSE)**. By hand, and with the function:
+
+```{r}
+# by hand
+sqrt(mean(results$squared_error))
+
+# with the function: the same number
 rmse(test_pred, truth = egfr_12m,
      estimate = .pred)
 ```
@@ -217,32 +257,18 @@ rmse(test_pred, truth = egfr_12m,
 *For comparison, the same step in Python (not run here):*
 
 ```python
-pred = pipe.predict(X_test)
-root_mean_squared_error(y_test, pred)
+# by hand
+np.sqrt(results["squared_error"].mean())
+
+# with the function: the same number
+root_mean_squared_error(
+    test["egfr_12m"], pred)
 ```
 
-```{r}
-# a few patients: true and predicted
-test_pred |>
-  select(true = egfr_12m,
-         predicted = .pred) |>
-  head()
-```
-
-*For comparison, the same step in Python (not run here):*
-
-```python
-# a few patients: true and predicted
-pd.DataFrame({
-    "true": y_test.values,
-    "predicted": pred.round(1),
-}).head()
-```
-
-The error is about 21–23. Predicting the average eGFR for everyone gives
-about 23, so this model is only a little better. That is your starting
-point. Compare the true and predicted values: some patients are predicted
-well, others are far off.
+The RMSE is about 21–23: a typical prediction is about 22 eGFR units away
+from the truth. Predicting the average eGFR for everyone gives about 23, so
+this model is only a little better. That is your starting point. For more
+on errors and loss functions, see [Exercise 3.2](https://inflamuob.github.io/HDS_M3/day3/day3-02-loss-functions.html).
 
 ### Step 7 — Understand the model
 
@@ -270,8 +296,8 @@ signs make clinical sense?
 
 **Understanding more flexible models.** Coefficients only exist for
 models such as linear regression. For other models, use variable
-importance, partial dependence plots and SHAP values (Exercises 9.1 and
-9.2).
+importance, partial dependence plots and SHAP values ([Exercise 9.1](https://inflamuob.github.io/HDS_M3/day9/day6-01-importance.html) and
+[Exercise 9.2](https://inflamuob.github.io/HDS_M3/day9/day6-02-shap.html)).
 
 ## External validation: the new hospital
 
@@ -334,9 +360,9 @@ This is the basic pipeline you need to understand. Then build on it.
 
 ## Part 2 — Extras: what to change
 
-The key extras to learn about are Extra 1 (preprocessing), Extra 2 (a
-different model) and Extra 3 (tuning). Each changes one piece of the
-pipeline above; the steps stay the same.
+The key extras to learn about are [Extra 1](#extra-1) (preprocessing), [Extra 2](#extra-2)
+(resampling), [Extra 3](#extra-3) (a different model) and [Extra 4](#extra-4) (tuning). Each changes
+one piece of the pipeline above; the steps stay the same.
 
 ### Extra 1 — Preprocessing: this is where steps go
 
@@ -346,19 +372,8 @@ only. As an example we add urine ACR, which has missing values (filled
 with the median) and is very skewed (log transformed).
 
 ```{r}
-# NEW: ACR added to the columns
-model_data <- cohort |>
-  select(egfr_12m, age, nsaid_count,
-         diabetes, ras_blocker,
-         acr_mg_mmol)
-
-set.seed(42)
-split <- initial_split(
-  model_data, prop = 0.8)
-train <- training(split)
-test  <- testing(split)
-
-# NEW: a recipe replaces the formula
+# NEW: a recipe replaces the formula,
+# with ACR added
 rec <- recipe(
   egfr_12m ~ age + nsaid_count +
     diabetes + ras_blocker +
@@ -398,14 +413,6 @@ predictors = ["age",
               "diabetes",
               "ras_blocker",
               "acr_mg_mmol"]
-X = cohort[predictors]
-y = cohort["egfr_12m"]
-
-X_train, X_test, y_train, y_test = (
-    train_test_split(
-        X, y,
-        test_size=0.2,
-        random_state=42))
 
 # NEW: the preprocessing steps
 preprocess = ColumnTransformer([
@@ -426,9 +433,11 @@ pipe = Pipeline([
     ("model", model),
 ])
 
-pipe.fit(X_train, y_train)
+pipe.fit(train[predictors],
+         train["egfr_12m"])
 root_mean_squared_error(
-    y_test, pipe.predict(X_test))
+    test["egfr_12m"],
+    pipe.predict(test[predictors]))
 ```
 
 One new column, handled properly, brings the error down from about 21–23
@@ -459,7 +468,65 @@ to about 19–20. Other steps you may need, all added the same way:
 > units. Apply them to `kidney_cohort.csv` **before splitting**. If
 > `new_hospital.csv` needs cleaning too, clean it in the same way.
 
-### Extra 2 — A different model: change one line
+### Extra 2 — Resampling: a steadier estimate of the error
+
+The test RMSE comes from one split; a different random split would give a
+different number. **Cross-validation** splits the training patients into 5
+parts (folds). It fits the pipeline on 4 folds and measures the error on the
+fifth, five times over, so every training patient is used once for
+checking. Report the mean RMSE and its spread. The test patients stay
+untouched.
+
+```{r}
+# NEW: 5 folds of the training patients
+set.seed(42)
+folds <- vfold_cv(train, v = 5)
+
+# NEW: fit and score on each fold
+cv_res <- fit_resamples(
+  wf, resamples = folds,
+  metrics = metric_set(rmse))
+
+# one RMSE per fold, then the mean
+collect_metrics(cv_res,
+                summarize = FALSE)
+collect_metrics(cv_res)
+```
+
+*For comparison, the same step in Python (not run here):*
+
+```python
+from sklearn.model_selection import (
+    KFold, cross_val_score)
+
+# NEW: 5 folds of the training patients
+folds = KFold(n_splits=5, shuffle=True,
+              random_state=42)
+
+# NEW: fit and score on each fold
+scores = -cross_val_score(
+    pipe,
+    train[predictors],
+    train["egfr_12m"],
+    cv=folds,
+    scoring="neg_root_mean_squared_error")
+
+print(scores.round(2))  # one per fold
+print(scores.mean(), scores.std())
+```
+
+The cross-validated RMSE should be close to the test RMSE. **Bootstrapping**
+works in the same way, but each resample draws training patients at random
+with replacement (in R, `bootstraps(train, times = 25)` in place of
+`vfold_cv()`).
+
+> **See also**
+>
+> Cross-validation, step by step:
+>
+> - Exercise 5.3, Decision trees, overfitting and tuning: [page](https://inflamuob.github.io/HDS_M3/day5/day5-03-decision-trees.html) · [R notebook](https://inflamuob.github.io/HDS_M3/day5/code/day5-03-decision-trees-solutions.Rmd) · [Python notebook](https://inflamuob.github.io/HDS_M3/day5/code/day5-03-decision-trees-solutions.ipynb)
+
+### Extra 3 — A different model: change one line
 
 Swap the model and keep everything else.
 
@@ -496,9 +563,11 @@ pipe = Pipeline([
     ("model", model),
 ])
 
-pipe.fit(X_train, y_train)
+pipe.fit(train[predictors],
+         train["egfr_12m"])
 root_mean_squared_error(
-    y_test, pipe.predict(X_test))
+    test["egfr_12m"],
+    pipe.predict(test[predictors]))
 ```
 
 Compare the error with the linear model's. A more flexible model is not
@@ -511,11 +580,11 @@ automatically better, and its settings matter: that is what tuning is for.
 > - Exercise 3.1, One workflow, two models: [page](https://inflamuob.github.io/HDS_M3/day3/day3-01-one-workflow.html) · [R notebook](https://inflamuob.github.io/HDS_M3/day3/code/day3-01-one-workflow-solutions.Rmd) · [Python notebook](https://inflamuob.github.io/HDS_M3/day3/code/day3-01-one-workflow-solutions.ipynb)
 > - Exercise 5.4, Random forests: [page](https://inflamuob.github.io/HDS_M3/day5/day5-04-random-forest.html) · [R notebook](https://inflamuob.github.io/HDS_M3/day5/code/day5-04-random-forest-solutions.Rmd) · [Python notebook](https://inflamuob.github.io/HDS_M3/day5/code/day5-04-random-forest-solutions.ipynb)
 
-### Extra 3 — Hyperparameter tuning: what changes
+### Extra 4 — Hyperparameter tuning: what changes
 
 Three things change: mark the settings to tune, give a set of values to
-try, and let cross-validation choose. The final model is then fitted on
-all the training patients with the best settings.
+try, and let cross-validation (the folds of [Extra 2](#extra-2)) choose. The final model
+is then fitted on all the training patients with the best settings.
 
 ```{r}
 # NEW: tune() marks what to tune
@@ -528,15 +597,12 @@ wf <- workflow() |>
   add_recipe(rec) |>
   add_model(model)
 
-# NEW: 5-fold cross-validation
-set.seed(42)
-folds <- vfold_cv(train, v = 5)
-
 # NEW: the values to try
 grid <- expand_grid(
   mtry = c(1, 2, 3, 5),
   min_n = c(5, 20, 50))
 
+# NEW: cross-validation chooses
 res <- tune_grid(wf,
   resamples = folds, grid = grid,
   metrics = metric_set(rmse))
@@ -577,11 +643,12 @@ grid = {
   "model__min_samples_leaf": [5, 20, 50],
 }
 
-# NEW: 5-fold cross-validation
+# NEW: cross-validation chooses
 search = GridSearchCV(
-    pipe, grid, cv=5,
+    pipe, grid, cv=folds,
     scoring="neg_root_mean_squared_error")
-search.fit(X_train, y_train)
+search.fit(train[predictors],
+           train["egfr_12m"])
 
 print(search.best_params_)
 print(-search.best_score_)  # CV RMSE
@@ -589,30 +656,56 @@ print(-search.best_score_)  # CV RMSE
 # refitted on all training patients
 best = search.best_estimator_
 root_mean_squared_error(
-    y_test, best.predict(X_test))
+    test["egfr_12m"],
+    best.predict(test[predictors]))
 ```
 
 Report the values chosen and the cross-validation RMSE (mean and spread).
-For a lasso, tune the penalty in the same way (Exercise 5.2); for trees
-and forests see Exercises 5.3 and 5.4. Predict the new hospital with the
+For a lasso, tune the penalty in the same way ([Exercise 5.2](https://inflamuob.github.io/HDS_M3/day5/day5-02-regularisation.html)); for trees and
+forests see [Exercise 5.3](https://inflamuob.github.io/HDS_M3/day5/day5-03-decision-trees.html) and [Exercise 5.4](https://inflamuob.github.io/HDS_M3/day5/day5-04-random-forest.html). Predict the new hospital with the
 **final, refitted** model (`best` in Python, `final_fit` in R).
 
 > **See also**
 >
 > Tuning and cross-validation, step by step:
 >
-> - Exercise 5.2, Choosing the lasso penalty: [page](https://inflamuob.github.io/HDS_M3/day5/day5-02-regularisation.html) · [R notebook](https://inflamuob.github.io/HDS_M3/day5/code/day5-02-regularisation-solutions.Rmd) · [Python notebook](https://inflamuob.github.io/HDS_M3/day5/code/day5-02-regularisation-solutions.ipynb)
+> - Exercise 5.2, Hyperparameters: choosing the lasso penalty: [page](https://inflamuob.github.io/HDS_M3/day5/day5-02-regularisation.html) · [R notebook](https://inflamuob.github.io/HDS_M3/day5/code/day5-02-regularisation-solutions.Rmd) · [Python notebook](https://inflamuob.github.io/HDS_M3/day5/code/day5-02-regularisation-solutions.ipynb)
 > - Exercise 5.3, Decision trees, overfitting and tuning: [page](https://inflamuob.github.io/HDS_M3/day5/day5-03-decision-trees.html) · [R notebook](https://inflamuob.github.io/HDS_M3/day5/code/day5-03-decision-trees-solutions.Rmd) · [Python notebook](https://inflamuob.github.io/HDS_M3/day5/code/day5-03-decision-trees-solutions.ipynb)
 > - Exercise 5.4, Random forests: [page](https://inflamuob.github.io/HDS_M3/day5/day5-04-random-forest.html) · [R notebook](https://inflamuob.github.io/HDS_M3/day5/code/day5-04-random-forest-solutions.Rmd) · [Python notebook](https://inflamuob.github.io/HDS_M3/day5/code/day5-04-random-forest-solutions.ipynb)
 
 > **Key points**
 >
-> - Four steps: load, split, fit, predict. Then measure the error (RMSE).
+> - Seven steps: libraries, data, split, algorithm, fit, predict and
+>   evaluate, understand.
 > - `fit` learns from the training patients only; `predict` applies what
 >   was learnt to new patients.
+> - The RMSE squares the errors, averages them and takes the square root.
 > - Preprocessing goes inside the pipeline (Python) or in a recipe (R).
+> - Cross-validation gives a steadier estimate of the error than one split.
 > - A new model is a one-line change; tuning adds a grid of values and
 >   cross-validation.
 > - The new hospital goes through exactly the same steps as the cohort.
+
+## Key exercises from each day
+
+To build up your knowledge for the assignment, go back to these exercises.
+Each page has its R and Python notebooks to download.
+
+| Day | Exercise | What it gives you for the assignment |
+|---|---|---|
+| 1 | [Exercise 1.2](https://inflamuob.github.io/HDS_M3/day1/day1-02-first-pipeline.html): Your first ML pipeline | The basic steps: load, split, fit, predict |
+| 2 | [Exercise 2.3](https://inflamuob.github.io/HDS_M3/day2/day2-02-cleaning-encoding.html): Exploring and cleaning messy patient data | Spotting and fixing odd values, units and categories |
+| 2 | [Exercise 2.4](https://inflamuob.github.io/HDS_M3/day2/day2-03a-imputation.html): Missing data and imputation | Filling gaps without leaking information |
+| 2 | [Exercise 2.5](https://inflamuob.github.io/HDS_M3/day2/day2-03b-scaling.html): Scaling, transformations and feature engineering | Transformations and new variables |
+| 2 | [Exercise 2.6](https://inflamuob.github.io/HDS_M3/day2/day2-04a-pipeline.html): Understanding preprocessing pipelines | Preprocessing inside the pipeline |
+| 3 | [Exercise 3.1](https://inflamuob.github.io/HDS_M3/day3/day3-01-one-workflow.html): One workflow, two models | Swapping models in the same code |
+| 3 | [Exercise 3.2](https://inflamuob.github.io/HDS_M3/day3/day3-02-loss-functions.html): Residuals and loss functions | Errors, squared errors and the RMSE |
+| 4 | [Exercise 4.1](https://inflamuob.github.io/HDS_M3/day4/day4-01-frameworks.html): One workflow, two classifiers | The same workflow, for a yes/no outcome |
+| 5 | [Exercise 5.1](https://inflamuob.github.io/HDS_M3/day5/day5-01-overfitting.html): Overfitting and underfitting | Why the error on new patients is what counts |
+| 5 | [Exercise 5.2](https://inflamuob.github.io/HDS_M3/day5/day5-02-regularisation.html): Hyperparameters: choosing the lasso penalty | Tuning one setting |
+| 5 | [Exercise 5.3](https://inflamuob.github.io/HDS_M3/day5/day5-03-decision-trees.html): Decision trees, overfitting and tuning | Cross-validation and tuning |
+| 5 | [Exercise 5.4](https://inflamuob.github.io/HDS_M3/day5/day5-04-random-forest.html): Random forests | A flexible model and its settings |
+| 9 | [Exercise 9.1](https://inflamuob.github.io/HDS_M3/day9/day6-01-importance.html): Global understanding | Which variables matter, and how |
+| 9 | [Exercise 9.2](https://inflamuob.github.io/HDS_M3/day9/day6-02-shap.html): Local understanding | Explaining the prediction for one patient |
 
 And don't forget to understand what your model is learning!
