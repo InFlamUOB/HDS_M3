@@ -49,8 +49,13 @@ describes every column.
 
 ## Part 1 — The basic pipeline
 
-We use three columns that need no cleaning: `diabetes` (0/1),
-`ras_blocker` (0/1) and `nsaid_count` (a count).
+We start with four columns:
+
+- `age`, in years: a **continuous** variable;
+- `nsaid_count`, the number of anti-inflammatory painkillers: a **count**;
+- `diabetes` and `ras_blocker` (yes = 1, no = 0): **categorical** variables.
+  They are stored as numbers, so we tell the software they are categories
+  straight after reading the data.
 
 **Load the cohort**
 
@@ -61,7 +66,10 @@ library(tidyverse)
 library(tidymodels)
 
 cohort <- read_csv(
-  "data/kidney_cohort.csv")
+  "data/kidney_cohort.csv") |>
+  # 0/1 columns are categories
+  mutate(diabetes = factor(diabetes),
+         ras_blocker = factor(ras_blocker))
 ```
 
 *For comparison, the same step in Python (not run here):*
@@ -79,6 +87,13 @@ from sklearn.metrics import (
 
 cohort = pd.read_csv(
     "data/kidney_cohort.csv")
+
+# 0/1 columns are categories
+categorical = ["diabetes",
+               "ras_blocker"]
+cohort[categorical] = (
+    cohort[categorical]
+    .astype("category"))
 ```
 
 **Split into training (80%) and test (20%) patients**
@@ -95,9 +110,10 @@ test  <- testing(split)
 *For comparison, the same step in Python (not run here):*
 
 ```python
-predictors = ["diabetes",
-              "ras_blocker",
-              "nsaid_count"]
+predictors = ["age",
+              "nsaid_count",
+              "diabetes",
+              "ras_blocker"]
 
 X_train, X_test, y_train, y_test = (
     train_test_split(
@@ -111,11 +127,14 @@ X_train, X_test, y_train, y_test = (
 the training patients only**
 
 ```{r}
+model <- linear_reg()
+
 wf <- workflow() |>
-  add_formula(egfr_12m ~ diabetes +
-                ras_blocker +
-                nsaid_count) |>
-  add_model(linear_reg())
+  add_formula(egfr_12m ~ age +
+                nsaid_count +
+                diabetes +
+                ras_blocker) |>
+  add_model(model)
 
 wf_fit <- fit(wf, data = train)
 ```
@@ -123,8 +142,10 @@ wf_fit <- fit(wf, data = train)
 *For comparison, the same step in Python (not run here):*
 
 ```python
+model = LinearRegression()
+
 pipe = Pipeline([
-    ("model", LinearRegression()),
+    ("model", model),
 ])
 
 pipe.fit(X_train, y_train)
@@ -141,6 +162,14 @@ rmse(test_pred, truth = egfr_12m,
      estimate = .pred)
 ```
 
+```{r}
+# a few patients: true and predicted
+test_pred |>
+  select(patient_id, egfr_12m,
+         .pred) |>
+  head()
+```
+
 *For comparison, the same step in Python (not run here):*
 
 ```python
@@ -148,16 +177,35 @@ pred = pipe.predict(X_test)
 root_mean_squared_error(y_test, pred)
 ```
 
-The error is about 21–22. Predicting the average eGFR for everyone gives
+*For comparison, the same step in Python (not run here):*
+
+```python
+# a few patients: true and predicted
+pd.DataFrame({
+    "patient_id":
+        cohort.loc[y_test.index,
+                   "patient_id"],
+    "egfr_12m": y_test,
+    "predicted": pred.round(1),
+}).head()
+```
+
+The error is about 21–23. Predicting the average eGFR for everyone gives
 about 23, so this model is only a little better. That is your starting
 point.
+
+Compare the true and predicted values: some patients are predicted well,
+others are far off.
 
 **External validation: predict the new hospital and save the file for the
 leaderboard**
 
 ```{r}
 new_hospital <- read_csv(
-  "data/new_hospital.csv")
+  "data/new_hospital.csv") |>
+  # the same change as the cohort
+  mutate(diabetes = factor(diabetes),
+         ras_blocker = factor(ras_blocker))
 
 submission <- new_hospital |>
   select(patient_id) |>
@@ -174,6 +222,10 @@ write_csv(submission,
 ```python
 new_hospital = pd.read_csv(
     "data/new_hospital.csv")
+# the same change as the cohort
+new_hospital[categorical] = (
+    new_hospital[categorical]
+    .astype("category"))
 
 submission = pd.DataFrame({
     "patient_id":
@@ -211,16 +263,18 @@ with the median) and is very skewed (log transformed).
 ```{r}
 # NEW: a recipe replaces the formula
 rec <- recipe(
-  egfr_12m ~ diabetes +
-    ras_blocker + nsaid_count +
+  egfr_12m ~ age + nsaid_count +
+    diabetes + ras_blocker +
     acr_mg_mmol,
   data = train) |>
   step_impute_median(acr_mg_mmol) |>
   step_log(acr_mg_mmol)
 
+model <- linear_reg()
+
 wf <- workflow() |>
   add_recipe(rec) |>      # NEW
-  add_model(linear_reg())
+  add_model(model)
 
 wf_fit <- fit(wf, data = train)
 
@@ -241,9 +295,10 @@ from sklearn.impute import (
 from sklearn.preprocessing import (
     FunctionTransformer)
 
-predictors = ["diabetes",
-              "ras_blocker",
+predictors = ["age",
               "nsaid_count",
+              "diabetes",
+              "ras_blocker",
               "acr_mg_mmol"]
 X_train, X_test, y_train, y_test = (
     train_test_split(
@@ -262,11 +317,13 @@ preprocess = ColumnTransformer([
     ]), ["acr_mg_mmol"]),
 ], remainder="passthrough")
 
+model = LinearRegression()
+
 # NEW: preprocessing goes before
 # the model
 pipe = Pipeline([
     ("preprocess", preprocess),
-    ("model", LinearRegression()),
+    ("model", model),
 ])
 
 pipe.fit(X_train, y_train)
@@ -274,12 +331,13 @@ root_mean_squared_error(
     y_test, pipe.predict(X_test))
 ```
 
-One new column, handled properly, brings the error down from about 21–22
-to about 19. Other steps you may need, all added the same way:
+One new column, handled properly, brings the error down from about 21–23
+to about 19–20. Other steps you may need, all added the same way:
 
 | What | Python (inside the pipeline) | R (in the recipe) |
 |---|---|---|
-| Fill missing values | `SimpleImputer()` | `step_impute_median()`, `step_impute_mode()` |
+| Fill missing values (simple) | `SimpleImputer()` | `step_impute_median()`, `step_impute_mode()` |
+| Fill missing values (using the other columns) | `KNNImputer()`, `IterativeImputer()` | `step_impute_knn()`, `step_impute_bag()` |
 | Turn categories into 0/1 columns | `OneHotEncoder()` | `step_dummy()` |
 | Put predictors on the same scale | `StandardScaler()` | `step_normalize()` |
 | Log a skewed variable | `FunctionTransformer(np.log)` | `step_log()` |
@@ -294,33 +352,25 @@ to about 19. Other steps you may need, all added the same way:
 > - Exercise 2.5, Scaling, transformations and feature engineering: [page](https://inflamuob.github.io/HDS_M3/day2/day2-03b-scaling.html) · [R notebook](https://inflamuob.github.io/HDS_M3/day2/code/day2-03b-scaling-solutions.Rmd) · [Python notebook](https://inflamuob.github.io/HDS_M3/day2/code/day2-03b-scaling-solutions.ipynb)
 > - Exercise 2.6, Understanding preprocessing pipelines: [page](https://inflamuob.github.io/HDS_M3/day2/day2-04a-pipeline.html) · [R notebook](https://inflamuob.github.io/HDS_M3/day2/code/day2-04a-pipeline-solutions.Rmd) · [Python notebook](https://inflamuob.github.io/HDS_M3/day2/code/day2-04a-pipeline-solutions.ipynb)
 
-> **Case study you must look into: creatinine**
+> **Fixing the data itself**
 >
 > Some fixes are not learnt from the data but correct the data itself:
 > duplicate rows, impossible values, missing values hidden as numbers,
-> units. Apply them to `kidney_cohort.csv` **before splitting**, and make **exactly the
-> same changes** to `new_hospital.csv`.
->
-> Creatinine is the blood test kidney function is calculated from. Look at
-> it by unit:
->
-> - Python: `cohort.groupby("creat_unit")["creat_1"].median()`
-> - R: `cohort |> group_by(creat_unit) |> summarise(median(creat_1))`
->
-> Why are the two groups so different? There are also two creatinine
-> measurements per patient: use one, or both? And eGFR is calculated from
-> creatinine, age and sex (Inker et al., 2021): could you build each
-> patient's baseline eGFR and use it as a predictor?
+> units. Apply them to `kidney_cohort.csv` **before splitting**. If
+> `new_hospital.csv` needs cleaning too, clean it in the same way.
 
 ### Extra 2 — A different model: change one line
 
 Swap the model and keep everything else.
 
 ```{r}
+# NEW: a different model
+model <- rand_forest(
+  mode = "regression")
+
 wf <- workflow() |>
   add_recipe(rec) |>
-  add_model(rand_forest(
-    mode = "regression"))   # NEW
+  add_model(model)
 
 wf_fit <- fit(wf, data = train)
 
@@ -337,10 +387,13 @@ test |>
 from sklearn.ensemble import (
     RandomForestRegressor)
 
+# NEW: a different model
+model = RandomForestRegressor(
+    random_state=42)
+
 pipe = Pipeline([
     ("preprocess", preprocess),
-    ("model", RandomForestRegressor(
-        random_state=42)),   # NEW
+    ("model", model),
 ])
 
 pipe.fit(X_train, y_train)
@@ -348,9 +401,8 @@ root_mean_squared_error(
     y_test, pipe.predict(X_test))
 ```
 
-A more flexible model is not automatically better: with its default
-settings the forest may do no better than the linear model. That is what
-tuning is for.
+Compare the error with the linear model's. A more flexible model is not
+automatically better, and its settings matter: that is what tuning is for.
 
 > **See also**
 >
@@ -367,14 +419,14 @@ all the training patients with the best settings.
 
 ```{r}
 # NEW: tune() marks what to tune
-rf <- rand_forest(
+model <- rand_forest(
   mode = "regression",
   mtry = tune(), min_n = tune(),
   trees = 300)
 
 wf <- workflow() |>
   add_recipe(rec) |>
-  add_model(rf)
+  add_model(model)
 
 # NEW: 5-fold cross-validation
 set.seed(42)
@@ -382,7 +434,8 @@ folds <- vfold_cv(train, v = 5)
 
 # NEW: the values to try
 grid <- expand_grid(
-  mtry = 1:4, min_n = c(5, 20, 50))
+  mtry = c(1, 2, 3, 5),
+  min_n = c(5, 20, 50))
 
 res <- tune_grid(wf,
   resamples = folds, grid = grid,
@@ -409,16 +462,18 @@ test |>
 from sklearn.model_selection import (
     GridSearchCV)
 
+model = RandomForestRegressor(
+    n_estimators=300,
+    random_state=42)
+
 pipe = Pipeline([
     ("preprocess", preprocess),
-    ("model", RandomForestRegressor(
-        n_estimators=300,
-        random_state=42)),
+    ("model", model),
 ])
 
 # NEW: the values to try
 grid = {
-  "model__max_features": [1, 2, 3, 4],
+  "model__max_features": [1, 2, 3, 5],
   "model__min_samples_leaf": [5, 20, 50],
 }
 
@@ -450,31 +505,6 @@ and forests see Exercises 5.3 and 5.4. Predict the new hospital with the
 > - Exercise 5.3, Decision trees, overfitting and tuning: [page](https://inflamuob.github.io/HDS_M3/day5/day5-03-decision-trees.html) · [R notebook](https://inflamuob.github.io/HDS_M3/day5/code/day5-03-decision-trees-solutions.Rmd) · [Python notebook](https://inflamuob.github.io/HDS_M3/day5/code/day5-03-decision-trees-solutions.ipynb)
 > - Exercise 5.4, Random forests: [page](https://inflamuob.github.io/HDS_M3/day5/day5-04-random-forest.html) · [R notebook](https://inflamuob.github.io/HDS_M3/day5/code/day5-04-random-forest-solutions.Rmd) · [Python notebook](https://inflamuob.github.io/HDS_M3/day5/code/day5-04-random-forest-solutions.ipynb)
 
-### Extra 4 — Understanding your model
-
-Which variables matter, and how do they relate to the outcome? Use the
-importance plots and partial dependence plots of Exercise 9.1, and the
-SHAP values of Exercise 9.2. Do the relationships agree with the papers
-in the assignment brief?
-
-> **See also**
->
-> For more detail, with worked examples:
->
-> - Exercise 9.1, Global understanding: [page](https://inflamuob.github.io/HDS_M3/day9/day6-01-importance.html) · [R notebook](https://inflamuob.github.io/HDS_M3/day9/code/day6-01-importance-solutions.Rmd) · [Python notebook](https://inflamuob.github.io/HDS_M3/day9/code/day6-01-importance-solutions.ipynb)
-> - Exercise 9.2, Local understanding: [page](https://inflamuob.github.io/HDS_M3/day9/day6-02-shap.html) · [R notebook](https://inflamuob.github.io/HDS_M3/day9/code/day6-02-shap-solutions.Rmd) · [Python notebook](https://inflamuob.github.io/HDS_M3/day9/code/day6-02-shap-solutions.ipynb)
-
-## Before you upload: a checklist
-
-- The same changes and the same fitted pipeline are applied to
-  `new_hospital.csv`.
-- The file has 600 rows and two columns, `patient_id` and `egfr_12m`.
-- The predictions are eGFR values (roughly 5 to 120). Predict `egfr_12m`
-  as it is: do not transform the outcome.
-- Only baseline information is used as predictors.
-- You can compare the leaderboard score with your cross-validation RMSE.
-  If they are far apart, ask why.
-
 > **Key points**
 >
 > - Four steps: load, split, fit, predict. Then measure the error (RMSE).
@@ -484,3 +514,5 @@ in the assignment brief?
 > - A new model is a one-line change; tuning adds a grid of values and
 >   cross-validation.
 > - The new hospital goes through exactly the same steps as the cohort.
+
+And don't forget to understand what your model is learning!
