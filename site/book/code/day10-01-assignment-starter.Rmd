@@ -49,11 +49,11 @@ read the description of each column in the data dictionary.
 ## Part 1 — The basic pipeline
 
 We build a simple predictive model with just four predictors, with no
-preprocessing and no feature engineering. It takes seven short steps; the
-four functions above are steps 2, 3, 5 and 6.
+preprocessing and no feature engineering. It follows the four key steps
+above (load, split, fit, predict), each made of smaller sub-steps.
 
-The grey boxes between the steps show where the extras of Part 2 fit into
-this pipeline. Skip them on a first read.
+The grey sub-steps are **extras, for later**: they show where each extra of
+Part 2 fits into this pipeline. Skip them on a first read.
 
 The four predictors are:
 
@@ -63,7 +63,9 @@ The four predictors are:
   They are stored as numbers, so we tell the software they are categories
   straight after reading the data.
 
-### Step 1 — Load the libraries
+### Step 1 — Load
+
+#### 1a — Load the libraries
 
 ```{r}
 # install.packages(c("tidyverse",
@@ -86,7 +88,7 @@ from sklearn.metrics import (
     root_mean_squared_error)
 ```
 
-### Step 2 — Load the data and understand your predictors and outcome
+#### 1b — Load the data and understand your predictors and outcome
 
 Read the cohort and look at what it holds. The **outcome** is `egfr_12m`,
 the eGFR 12 months later: what we are trying to predict. The other columns
@@ -119,11 +121,13 @@ cohort[categorical] = (
 cohort.info()
 ```
 
-**Before you split: understand and prepare your data.** Look at each
-column first: its distribution, its missing values and any values that look
-wrong. Then clean and preprocess. We skip this here; see [Extra 1](#extra-1).
+**1c — Extra, for later: understand and prepare your data.** Look at
+each column first: its distribution, its missing values and any values that
+look wrong. Then clean and preprocess. We skip this here; see [Extra 1](#extra-1).
 
-### Step 3 — Split into training (80%) and test (20%) patients
+### Step 2 — Split
+
+#### 2a — Split into training (80%) and test (20%) patients
 
 ```{r}
 set.seed(42)
@@ -143,42 +147,39 @@ train, test = train_test_split(
     random_state=42)
 ```
 
-**Other ways to split: resampling.** One split gives one estimate of
+**2b — Extra, for later: resampling.** One split gives one estimate of
 the error, and it depends on which patients ended up in the test set.
 Resampling methods, such as cross-validation and bootstrapping, split the
 training patients many times and average the results. See [Extra 2](#extra-2).
 
-### Step 4 — Choose the learning algorithm and its predictors
+### Step 3 — Fit
 
-Here we use linear regression with the four predictors.
+#### 3a — Choose the learning algorithm
+
+Here we use linear regression.
 
 ```{r}
 model <- linear_reg()
-
-model_formula <- egfr_12m ~ age +
-  nsaid_count + diabetes +
-  ras_blocker
 ```
 
 *For comparison, the same step in Python (not run here):*
 
 ```python
 model = LinearRegression()
-
-predictors = ["age",
-              "nsaid_count",
-              "diabetes",
-              "ras_blocker"]
 ```
 
-### Step 5 — Fit the algorithm to the training patients
+#### 3b — Fit the algorithm to the training patients
 
-The model goes into a pipeline (Python) or a workflow (R), which is then
-fitted on the training patients only.
+The model goes into a pipeline (Python) or a workflow (R), together with the
+predictors it uses and the outcome. It is then fitted on the training
+patients only.
 
 ```{r}
 wf <- workflow() |>
-  add_formula(model_formula) |>
+  add_formula(egfr_12m ~ age +
+                nsaid_count +
+                diabetes +
+                ras_blocker) |>
   add_model(model)
 
 wf_fit <- fit(wf, data = train)
@@ -187,6 +188,11 @@ wf_fit <- fit(wf, data = train)
 *For comparison, the same step in Python (not run here):*
 
 ```python
+predictors = ["age",
+              "nsaid_count",
+              "diabetes",
+              "ras_blocker"]
+
 pipe = Pipeline([
     ("model", model),
 ])
@@ -195,82 +201,13 @@ pipe.fit(train[predictors],
          train["egfr_12m"])
 ```
 
-**Algorithms with hyperparameters.** Linear regression has nothing to
-set. Other algorithms ([Extra 3](#extra-3)) have hyperparameters: settings that are not
-learnt from the data, such as the penalty of a lasso or the size of the
-trees in a random forest. These may need tuning ([Extra 4](#extra-4)).
+**3c — Extra, for later: other algorithms and their hyperparameters.** Linear
+regression has nothing to set. Other algorithms ([Extra 3](#extra-3)) have
+hyperparameters: settings that are not learnt from the data, such as the
+penalty of a lasso or the size of the trees in a random forest. These may
+need tuning ([Extra 4](#extra-4)).
 
-### Step 6 — Predict the test patients and evaluate
-
-The model predicts eGFR for the test patients, whose true eGFR it has not
-seen. Here are five of them, with the error for each: true minus
-predicted.
-
-```{r}
-test_pred <- test |>
-  bind_cols(predict(wf_fit,
-                    new_data = test))
-
-results <- test_pred |>
-  transmute(
-    true = egfr_12m,
-    predicted = .pred,
-    error = true - predicted,
-    squared_error = error^2)
-
-head(results, 5)
-```
-
-*For comparison, the same step in Python (not run here):*
-
-```python
-pred = pipe.predict(test[predictors])
-
-results = pd.DataFrame({
-    "true": test["egfr_12m"].values,
-    "predicted": pred,
-})
-results["error"] = (
-    results["true"]
-    - results["predicted"])
-results["squared_error"] = (
-    results["error"] ** 2)
-
-results.head().round(1)
-```
-
-Some patients are predicted well, others are far off. To turn all these
-errors into **one number**, we square them (so negative and positive errors
-both count, and large errors count more), take the mean over all test
-patients, and take the square root to go back to eGFR units. That is the
-**root mean squared error (RMSE)**. By hand, and with the function:
-
-```{r}
-# by hand
-sqrt(mean(results$squared_error))
-
-# with the function: the same number
-rmse(test_pred, truth = egfr_12m,
-     estimate = .pred)
-```
-
-*For comparison, the same step in Python (not run here):*
-
-```python
-# by hand
-np.sqrt(results["squared_error"].mean())
-
-# with the function: the same number
-root_mean_squared_error(
-    test["egfr_12m"], pred)
-```
-
-The RMSE is about 21–23: a typical prediction is about 22 eGFR units away
-from the truth. Predicting the average eGFR for everyone gives about 23, so
-this model is only a little better. That is your starting point. For more
-on errors and loss functions, see [Exercise 3.2](https://inflamuob.github.io/HDS_M3/day3/day3-02-loss-functions.html).
-
-### Step 7 — Understand the model
+#### 3d — Understand the model
 
 For linear regression, the coefficients show what the model has learnt.
 
@@ -294,12 +231,69 @@ predictor, with the others kept the same: one more year of age, one more
 painkiller, or having diabetes (or a RAS blocker) rather than not. Do the
 signs make clinical sense?
 
-**Understanding more flexible models.** Coefficients only exist for
-models such as linear regression. For other models, use variable
-importance, partial dependence plots and SHAP values ([Exercise 9.1](https://inflamuob.github.io/HDS_M3/day9/day6-01-importance.html) and
-[Exercise 9.2](https://inflamuob.github.io/HDS_M3/day9/day6-02-shap.html)).
+**3e — Extra, for later: understanding more flexible models.** Coefficients
+only exist for models such as linear regression. For other models, use
+variable importance, partial dependence plots and SHAP values ([Exercise 9.1](https://inflamuob.github.io/HDS_M3/day9/day6-01-importance.html)
+and [Exercise 9.2](https://inflamuob.github.io/HDS_M3/day9/day6-02-shap.html)).
 
-## External validation: the new hospital
+### Step 4 — Predict
+
+#### 4a — Predict the test patients and evaluate
+
+The model predicts eGFR for the test patients, whose true eGFR it has not
+seen. Here are five of them, true and predicted side by side.
+
+```{r}
+test_pred <- test |>
+  bind_cols(predict(wf_fit,
+                    new_data = test))
+
+test_pred |>
+  select(egfr_12m, .pred) |>
+  head(5)
+```
+
+*For comparison, the same step in Python (not run here):*
+
+```python
+pred = pipe.predict(test[predictors])
+
+pd.DataFrame({
+    "true": test["egfr_12m"].values,
+    "predicted": pred.round(1),
+}).head()
+```
+
+Some patients are predicted well, others are far off. The **root mean
+squared error (RMSE)** turns all these differences into one number. For each
+test patient, take the error (true minus predicted) and square it; take the
+mean over all test patients; then take the square root:
+
+$$
+\text{RMSE} = \sqrt{\frac{1}{n}\sum_{i=1}^{n} \left(y_i - \hat{y}_i\right)^2}
+$$
+
+Squaring makes negative and positive errors count the same, and large errors
+count more; the square root brings the result back to eGFR units.
+
+```{r}
+rmse(test_pred, truth = egfr_12m,
+     estimate = .pred)
+```
+
+*For comparison, the same step in Python (not run here):*
+
+```python
+root_mean_squared_error(
+    test["egfr_12m"], pred)
+```
+
+The RMSE is about 21–23: a typical prediction is about 22 eGFR units away
+from the truth. Predicting the average eGFR for everyone gives about 23, so
+this model is only a little better. That is your starting point. For more
+on errors and loss functions, see [Exercise 3.2](https://inflamuob.github.io/HDS_M3/day3/day3-02-loss-functions.html).
+
+#### 4b — Predict the new hospital (external validation)
 
 You now have a final predictive model, so you can apply it to the external
 cohort too. You predict eGFR for the new hospital's patients in the same way
@@ -487,9 +481,6 @@ cv_res <- fit_resamples(
   wf, resamples = folds,
   metrics = metric_set(rmse))
 
-# one RMSE per fold, then the mean
-collect_metrics(cv_res,
-                summarize = FALSE)
 collect_metrics(cv_res)
 ```
 
@@ -511,7 +502,6 @@ scores = -cross_val_score(
     cv=folds,
     scoring="neg_root_mean_squared_error")
 
-print(scores.round(2))  # one per fold
 print(scores.mean(), scores.std())
 ```
 
@@ -675,8 +665,8 @@ forests see [Exercise 5.3](https://inflamuob.github.io/HDS_M3/day5/day5-03-decis
 
 > **Key points**
 >
-> - Seven steps: libraries, data, split, algorithm, fit, predict and
->   evaluate, understand.
+> - Four key steps (load, split, fit, predict), each made of smaller
+>   sub-steps.
 > - `fit` learns from the training patients only; `predict` applies what
 >   was learnt to new patients.
 > - The RMSE squares the errors, averages them and takes the square root.
