@@ -27,8 +27,8 @@ from the same four steps:
 |---|---|---|---|
 | **Load** | Read the data | `pd.read_csv()` | `read_csv()` |
 | **Split** | Keep some patients aside for testing | `train_test_split()` | `initial_split()` |
-| **Fit** | Learn from the training patients | `pipe.fit()` | `fit()` |
-| **Predict** | Apply what was learnt to new patients | `pipe.predict()` | `predict()` |
+| **Fit** | Learn from the training patients | `model.fit()` | `fit()` |
+| **Predict** | Apply what was learnt to new patients | `model.predict()` | `predict()` |
 
 Then you measure the error with RMSE. Everything else (cleaning,
 preprocessing, other models, tuning) changes what goes into these four
@@ -81,7 +81,6 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import (
     train_test_split)
-from sklearn.pipeline import Pipeline
 from sklearn.linear_model import (
     LinearRegression)
 from sklearn.metrics import (
@@ -170,19 +169,15 @@ model = LinearRegression()
 
 #### 3b — Fit the algorithm to the training patients
 
-The model goes into a pipeline (Python) or a workflow (R), together with the
-predictors it uses and the outcome. It is then fitted on the training
-patients only.
+The algorithm learns from the training patients only: the outcome
+(`egfr_12m`) and the four predictors it uses.
 
 ```{r}
-wf <- workflow() |>
-  add_formula(egfr_12m ~ age +
-                nsaid_count +
-                diabetes +
-                ras_blocker) |>
-  add_model(model)
-
-wf_fit <- fit(wf, data = train)
+model_fit <- fit(
+  model,
+  egfr_12m ~ age + nsaid_count +
+    diabetes + ras_blocker,
+  data = train)
 ```
 
 *For comparison, the same step in Python (not run here):*
@@ -193,12 +188,8 @@ predictors = ["age",
               "diabetes",
               "ras_blocker"]
 
-pipe = Pipeline([
-    ("model", model),
-])
-
-pipe.fit(train[predictors],
-         train["egfr_12m"])
+model.fit(train[predictors],
+          train["egfr_12m"])
 ```
 
 **3c — Extra, for later: other algorithms and their hyperparameters.** Linear
@@ -212,9 +203,7 @@ need tuning ([Extra 4](#extra-4)).
 For linear regression, the coefficients show what the model has learnt.
 
 ```{r}
-wf_fit |>
-  extract_fit_parsnip() |>
-  tidy()
+tidy(model_fit)
 ```
 
 *For comparison, the same step in Python (not run here):*
@@ -245,7 +234,7 @@ seen. Here are five of them, true and predicted side by side.
 
 ```{r}
 test_pred <- test |>
-  bind_cols(predict(wf_fit,
+  bind_cols(predict(model_fit,
                     new_data = test))
 
 test_pred |>
@@ -256,7 +245,7 @@ test_pred |>
 *For comparison, the same step in Python (not run here):*
 
 ```python
-pred = pipe.predict(test[predictors])
+pred = model.predict(test[predictors])
 
 pd.DataFrame({
     "true": test["egfr_12m"].values,
@@ -311,7 +300,7 @@ new_hospital <- read_csv(
 
 submission <- new_hospital |>
   select(patient_id) |>
-  bind_cols(predict(wf_fit,
+  bind_cols(predict(model_fit,
     new_data = new_hospital)) |>
   rename(egfr_12m = .pred)
 
@@ -332,7 +321,7 @@ new_hospital[categorical] = (
 submission = pd.DataFrame({
     "patient_id":
         new_hospital["patient_id"],
-    "egfr_12m": pipe.predict(
+    "egfr_12m": model.predict(
         new_hospital[predictors]),
 })
 submission.to_csv("submission.csv",
@@ -348,7 +337,7 @@ model scores about 22.5 on the new hospital.
 > preprocessing such as the median used to fill gaps) from the **training
 > patients only**. `predict` applies what was learnt to the test patients
 > and to the new hospital, and learns nothing new. This is why the new
-> hospital must go through exactly the same pipeline.
+> hospital must go through exactly the same steps.
 
 This is the basic pipeline you need to understand. Then build on it.
 
@@ -360,9 +349,9 @@ one piece of the pipeline above; the steps stay the same.
 
 ### Extra 1 — Preprocessing: this is where steps go
 
-Preprocessing steps go **inside** the pipeline (Python) or **in a recipe**
-added to the workflow (R), so they are learnt from the training patients
-only. As an example we add urine ACR, which has missing values (filled
+Preprocessing steps are learnt from the training patients only, so they are
+kept together with the model: in a **pipeline** (Python), or in a **recipe**
+inside a **workflow** (R). As an example we add urine ACR, which has missing values (filled
 with the median) and is very skewed (log transformed).
 
 ```{r}
@@ -394,6 +383,7 @@ test |>
 *For comparison, the same step in Python (not run here):*
 
 ```python
+from sklearn.pipeline import Pipeline
 from sklearn.compose import (
     ColumnTransformer)
 from sklearn.impute import (
