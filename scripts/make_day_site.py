@@ -334,6 +334,9 @@ def build_book():
     master = re.sub(r"^show-solutions:.*$", "show-solutions: true", master, flags=re.M)
     master = master.replace("    - hds-m3-data.zip\n", "    - hds-m3-data.zip\n    - images/\n", 1) \
         if "images/" not in master else master
+    # Equations numbered (1), (2) … within each page, not by the chapter's
+    # position in the whole book, which would give (13.1) on a Day 3 page.
+    master += "\ncrossref:\n  chapters: false\n"
     (work / "_quarto.yml").write_text(
         "# Written by scripts/make_day_site.py --book. Do not edit.\n" + master)
 
